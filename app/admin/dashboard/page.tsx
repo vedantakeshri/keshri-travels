@@ -91,6 +91,7 @@ function getWhatsAppLink(phone: string, message?: string) {
 
 export default function AdminDashboard() {
   const router = useRouter();
+   const [currentDate, setCurrentDate] = useState<Date | null>(null);
 
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
