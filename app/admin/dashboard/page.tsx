@@ -303,59 +303,69 @@ export default function AdminDashboard() {
   ).length;
 
   // Last 6 months collection chart
-  const monthlyCollection = useMemo(() => {
-    const months: {
-      key: string;
-      label: string;
-      amount: number;
-    }[] = [];
+  
+const [monthlyCollection, setMonthlyCollection] = useState<
+  {
+    key: string;
+    label: string;
+    amount: number;
+  }[]
+>([]);
 
-    const currentDate = new Date();
+useEffect(() => {
+  const currentDate = new Date();
 
-    for (let i = 5; i >= 0; i--) {
-      const date = new Date(
-        currentDate.getFullYear(),
-        currentDate.getMonth() - i,
-        1
-      );
+  const months: {
+    key: string;
+    label: string;
+    amount: number;
+  }[] = [];
 
-      const key = `${date.getFullYear()}-${String(
-        date.getMonth() + 1
-      ).padStart(2, "0")}`;
+  for (let i = 5; i >= 0; i--) {
+    const date = new Date(
+      currentDate.getFullYear(),
+      currentDate.getMonth() - i,
+      1
+    );
 
-      months.push({
-        key,
-        label: date.toLocaleDateString("en-IN", {
-          month: "short",
-          year: "2-digit",
-        }),
-        amount: 0,
-      });
-    }
+    const key = `${date.getFullYear()}-${String(
+      date.getMonth() + 1
+    ).padStart(2, "0")}`;
 
-    transactions.forEach((transaction) => {
-      const transactionDate = new Date(transaction.created_at);
-
-      const key = `${transactionDate.getFullYear()}-${String(
-        transactionDate.getMonth() + 1
-      ).padStart(2, "0")}`;
-
-      const month = months.find((item) => item.key === key);
-
-      if (!month) return;
-
-      if (
-        transaction.transaction_type === "payment" ||
-        transaction.transaction_type === "opening_balance"
-      ) {
-        month.amount += Number(transaction.amount || 0);
-      } else if (transaction.transaction_type === "refund") {
-        month.amount -= Number(transaction.amount || 0);
-      }
+    months.push({
+      key,
+      label: date.toLocaleDateString("en-IN", {
+        month: "short",
+        year: "2-digit",
+      }),
+      amount: 0,
     });
+  }
 
-    return months;
-  }, [transactions]);
+  transactions.forEach((transaction) => {
+    const transactionDate = new Date(transaction.created_at);
+
+    const key = `${transactionDate.getFullYear()}-${String(
+      transactionDate.getMonth() + 1
+    ).padStart(2, "0")}`;
+
+    const month = months.find((item) => item.key === key);
+
+    if (!month) return;
+
+    if (
+      transaction.transaction_type === "payment" ||
+      transaction.transaction_type === "opening_balance"
+    ) {
+      month.amount += Number(transaction.amount || 0);
+    } else if (transaction.transaction_type === "refund") {
+      month.amount -= Number(transaction.amount || 0);
+    }
+  });
+
+  setMonthlyCollection(months);
+}, [transactions]);
+
 
   const maxMonthlyCollection = Math.max(
     ...monthlyCollection.map((item) => item.amount),
