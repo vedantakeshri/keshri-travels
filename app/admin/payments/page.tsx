@@ -53,6 +53,7 @@ export default function PaymentsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [search, setSearch] = useState("");
@@ -61,11 +62,26 @@ export default function PaymentsPage() {
   const [bookingId, setBookingId] = useState("");
   const [transactionType, setTransactionType] =
     useState<"payment" | "refund">("payment");
+
   const [amount, setAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("upi");
   const [referenceNumber, setReferenceNumber] = useState("");
   const [notes, setNotes] = useState("");
 
+  // Outstanding balance helper
+  const getOutstandingBalance = (booking: Booking) => {
+    if (booking.payment_status === "Refunded") {
+      return 0;
+    }
+
+    return Math.max(
+      Number(booking.booking_amount || 0) -
+        Number(booking.customer_paid || 0),
+      0
+    );
+  };
+
+  // Load bookings and transactions
   const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -97,7 +113,9 @@ export default function PaymentsPage() {
     }
 
     const bookingData = (bookingResult.data || []) as Booking[];
+
     setBookings(bookingData);
+
     setTransactions(
       (transactionResult.data || []) as PaymentTransaction[]
     );
@@ -106,12 +124,14 @@ export default function PaymentsPage() {
       if (current && bookingData.some((b) => b.id === current)) {
         return current;
       }
+
       return bookingData[0]?.id || "";
     });
 
     setLoading(false);
   }, []);
 
+  // Authentication
   useEffect(() => {
     let mounted = true;
 
@@ -133,7 +153,9 @@ export default function PaymentsPage() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) router.replace("/admin/login");
+      if (!session) {
+        router.replace("/admin/login");
+      }
     });
 
     return () => {
@@ -142,22 +164,27 @@ export default function PaymentsPage() {
     };
   }, [router, loadData]);
 
-  const selectedBooking = bookings.find((b) => b.id === bookingId);
+  const selectedBooking = bookings.find(
+    (booking) => booking.id === bookingId
+  );
 
   const selectedBalance = selectedBooking
-    ? Math.max(
-        Number(selectedBooking.booking_amount) -
-          Number(selectedBooking.customer_paid),
-        0
-      )
+    ? getOutstandingBalance(selectedBooking)
     : 0;
 
+  const maximumTransactionAmount =
+    transactionType === "refund"
+      ? Number(selectedBooking?.customer_paid || 0)
+      : selectedBalance;
+
+  // Booking search and filters
   const filteredBookings = useMemo(() => {
     return bookings.filter((booking) => {
       const text =
         `${booking.customer_name} ${booking.customer_phone} ${booking.origin} ${booking.destination}`.toLowerCase();
 
       const matchesSearch = text.includes(search.toLowerCase());
+
       const matchesStatus =
         statusFilter === "All" ||
         booking.payment_status === statusFilter;
@@ -166,24 +193,22 @@ export default function PaymentsPage() {
     });
   }, [bookings, search, statusFilter]);
 
+  // Financial calculations
   const totalCollection = bookings.reduce(
-    (sum, booking) => sum + Number(booking.customer_paid || 0),
+    (sum, booking) =>
+      sum + Number(booking.customer_paid || 0),
     0
   );
 
   const totalBookingAmount = bookings.reduce(
-    (sum, booking) => sum + Number(booking.booking_amount || 0),
+    (sum, booking) =>
+      sum + Number(booking.booking_amount || 0),
     0
   );
 
   const totalOutstanding = bookings.reduce(
     (sum, booking) =>
-      sum +
-      Math.max(
-        Number(booking.booking_amount || 0) -
-          Number(booking.customer_paid || 0),
-        0
-      ),
+      sum + getOutstandingBalance(booking),
     0
   );
 
@@ -193,8 +218,49 @@ export default function PaymentsPage() {
       booking.payment_status === "Partial"
   ).length;
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  // Open payment form
+  const openPaymentForm = (id?: string) => {
+    if (id) {
+      setBookingId(id);
+    }
+
+    setTransactionType("payment");
+    setAmount("");
+    setReferenceNumber("");
+    setNotes("");
+    setError("");
+    setSuccess("");
+    setShowForm(true);
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  };
+
+  // Open refund form
+  const openRefundForm = (id: string) => {
+    setBookingId(id);
+    setTransactionType("refund");
+    setAmount("");
+    setReferenceNumber("");
+    setNotes("");
+    setError("");
+    setSuccess("");
+    setShowForm(true);
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  };
+
+  // Submit payment or refund
+  const handleSubmit = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
+
     setError("");
     setSuccess("");
 
@@ -210,24 +276,31 @@ export default function PaymentsPage() {
       return;
     }
 
-    if (
-      transactionType === "payment" &&
-      numericAmount > selectedBalance
-    ) {
-      setError(`Amount cannot exceed remaining balance ${money(selectedBalance)}.`);
-      return;
+    if (transactionType === "payment") {
+      const currentBalance = getOutstandingBalance(selectedBooking);
+
+      if (numericAmount > currentBalance) {
+        setError(
+          `Amount cannot exceed remaining balance ${money(currentBalance)}.`
+        );
+        return;
+      }
     }
 
-    if (
-      transactionType === "refund" &&
-      numericAmount > Number(selectedBooking.customer_paid)
-    ) {
-      setError(
-        `Refund cannot exceed amount already paid ${money(
-          Number(selectedBooking.customer_paid)
-        )}.`
-      );
-      return;
+    if (transactionType === "refund") {
+      const currentPaid = Number(selectedBooking.customer_paid || 0);
+
+      if (numericAmount > currentPaid) {
+        setError(
+          `Refund cannot exceed amount already paid ${money(currentPaid)}.`
+        );
+        return;
+      }
+
+      if (selectedBooking.payment_status === "Refunded") {
+        setError("This booking has already been fully refunded.");
+        return;
+      }
     }
 
     setSaving(true);
@@ -243,9 +316,8 @@ export default function PaymentsPage() {
         notes: notes.trim() || null,
       });
 
-    setSaving(false);
-
     if (insertError) {
+      setSaving(false);
       setError(insertError.message);
       return;
     }
@@ -263,30 +335,22 @@ export default function PaymentsPage() {
     setShowForm(false);
 
     await loadData();
+
+    setSaving(false);
   };
 
-  const openPaymentForm = (id?: string) => {
-    if (id) setBookingId(id);
-    setTransactionType("payment");
-    setAmount("");
-    setReferenceNumber("");
-    setNotes("");
-    setError("");
-    setSuccess("");
-    setShowForm(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
+  // WhatsApp reminder
   const sendWhatsAppReminder = (booking: Booking) => {
-    const balance = Math.max(
-      Number(booking.booking_amount) - Number(booking.customer_paid),
-      0
-    );
+    const balance = getOutstandingBalance(booking);
+
+    if (balance <= 0) return;
 
     const message = `Hello ${booking.customer_name}, this is Keshri Travels. Your ${booking.booking_type} booking from ${booking.origin} to ${booking.destination} has a pending payment of ${money(balance)}. Please contact us for payment. Thank you.`;
 
     const phone = booking.customer_phone.replace(/\D/g, "");
-    const whatsappPhone = phone.length === 10 ? `91${phone}` : phone;
+
+    const whatsappPhone =
+      phone.length === 10 ? `91${phone}` : phone;
 
     window.open(
       `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`,
@@ -295,17 +359,24 @@ export default function PaymentsPage() {
     );
   };
 
+  const bookingMap = new Map(
+    bookings.map((booking) => [booking.id, booking])
+  );
 
-
-  const bookingMap = new Map(bookings.map((b) => [b.id, b]));
-
+  // Status styles
   const statusClass = (status: string) => {
-    if (status === "Paid")
+    if (status === "Paid") {
       return "bg-emerald-50 text-emerald-700";
-    if (status === "Partial")
+    }
+
+    if (status === "Partial") {
       return "bg-amber-50 text-amber-700";
-    if (status === "Refunded")
+    }
+
+    if (status === "Refunded") {
       return "bg-purple-50 text-purple-700";
+    }
+
     return "bg-rose-50 text-rose-700";
   };
 
@@ -313,17 +384,19 @@ export default function PaymentsPage() {
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <AdminSidebar />
 
-
       <main className="min-h-screen lg:pl-64">
+        {/* Header */}
         <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-4 backdrop-blur md:px-8">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-orange-500">
               Keshri Travels / Finance
             </p>
+
             <h1 className="text-xl font-black text-slate-900 md:text-2xl">
               Payment Management
             </h1>
           </div>
+
           <div className="flex flex-wrap gap-2">
             <Link
               href="/admin/dashboard"
@@ -331,12 +404,14 @@ export default function PaymentsPage() {
             >
               Dashboard
             </Link>
+
             <Link
               href="/admin/bookings"
               className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold hover:bg-slate-50"
             >
               Bookings
             </Link>
+
             <button
               onClick={() => openPaymentForm()}
               className="rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-orange-500/20 hover:bg-orange-600"
@@ -347,6 +422,7 @@ export default function PaymentsPage() {
         </header>
 
         <div className="space-y-6 p-4 md:p-8">
+          {/* Alerts */}
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-700">
               {error}
@@ -359,19 +435,23 @@ export default function PaymentsPage() {
             </div>
           )}
 
+          {/* Overview */}
           <section className="rounded-3xl bg-gradient-to-r from-[#101c35] to-[#263b61] p-6 text-white shadow-xl md:p-8">
             <p className="text-sm font-semibold text-orange-300">
               FINANCIAL OVERVIEW
             </p>
+
             <h2 className="mt-2 text-2xl font-black md:text-3xl">
               Track every rupee.
             </h2>
+
             <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">
               Record customer payments, manage refunds and keep track of
               outstanding booking balances in one place.
             </p>
           </section>
 
+          {/* Financial cards */}
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
               {
@@ -382,7 +462,7 @@ export default function PaymentsPage() {
               {
                 label: "Net collection",
                 value: money(totalCollection),
-                detail: "Customer amount received",
+                detail: "Customer amount received after refunds",
               },
               {
                 label: "Outstanding balance",
@@ -402,9 +482,11 @@ export default function PaymentsPage() {
                 <p className="text-sm font-medium text-slate-500">
                   {item.label}
                 </p>
+
                 <p className="mt-3 break-words text-2xl font-black text-slate-900">
                   {item.value}
                 </p>
+
                 <p className="mt-2 text-xs text-slate-400">
                   {item.detail}
                 </p>
@@ -412,6 +494,7 @@ export default function PaymentsPage() {
             ))}
           </section>
 
+          {/* Transaction form */}
           {showForm && (
             <section
               id="payment-form"
@@ -422,10 +505,14 @@ export default function PaymentsPage() {
                   <p className="text-xs font-bold uppercase tracking-widest text-orange-500">
                     New transaction
                   </p>
+
                   <h2 className="mt-1 text-xl font-black text-slate-900">
-                    Record payment or refund
+                    {transactionType === "refund"
+                      ? "Record refund"
+                      : "Record payment"}
                   </h2>
                 </div>
+
                 <button
                   type="button"
                   onClick={() => setShowForm(false)}
@@ -437,8 +524,10 @@ export default function PaymentsPage() {
 
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="grid gap-4 md:grid-cols-2">
+                  {/* Booking */}
                   <label className="space-y-2 text-sm font-bold text-slate-700">
                     <span>Select booking *</span>
+
                     <select
                       required
                       value={bookingId}
@@ -446,6 +535,7 @@ export default function PaymentsPage() {
                       className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-orange-400"
                     >
                       <option value="">Choose a booking</option>
+
                       {bookings.map((booking) => (
                         <option key={booking.id} value={booking.id}>
                           {booking.customer_name} — {booking.booking_type} —{" "}
@@ -455,15 +545,18 @@ export default function PaymentsPage() {
                     </select>
                   </label>
 
+                  {/* Transaction type */}
                   <label className="space-y-2 text-sm font-bold text-slate-700">
                     <span>Transaction type *</span>
+
                     <select
                       value={transactionType}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setTransactionType(
                           e.target.value as "payment" | "refund"
-                        )
-                      }
+                        );
+                        setAmount("");
+                      }}
                       className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-orange-400"
                     >
                       <option value="payment">Payment received</option>
@@ -471,11 +564,14 @@ export default function PaymentsPage() {
                     </select>
                   </label>
 
+                  {/* Amount */}
                   <label className="space-y-2 text-sm font-bold text-slate-700">
                     <span>Amount (₹) *</span>
+
                     <input
                       type="number"
                       min="0.01"
+                      max={maximumTransactionAmount}
                       step="0.01"
                       required
                       value={amount}
@@ -483,10 +579,20 @@ export default function PaymentsPage() {
                       placeholder="Enter amount"
                       className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-orange-400"
                     />
+
+                    <span className="block text-xs font-medium text-slate-400">
+                      Maximum: {money(maximumTransactionAmount)}
+                    </span>
                   </label>
 
+                  {/* Payment method */}
                   <label className="space-y-2 text-sm font-bold text-slate-700">
-                    <span>Payment method *</span>
+                    <span>
+                      {transactionType === "refund"
+                        ? "Refund method *"
+                        : "Payment method *"}
+                    </span>
+
                     <select
                       value={paymentMethod}
                       onChange={(e) => setPaymentMethod(e.target.value)}
@@ -500,59 +606,76 @@ export default function PaymentsPage() {
                     </select>
                   </label>
 
+                  {/* Reference */}
                   <label className="space-y-2 text-sm font-bold text-slate-700 md:col-span-2">
                     <span>Reference / UTR number</span>
+
                     <input
                       value={referenceNumber}
-                      onChange={(e) => setReferenceNumber(e.target.value)}
+                      onChange={(e) =>
+                        setReferenceNumber(e.target.value)
+                      }
                       placeholder="Optional transaction reference"
                       className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-orange-400"
                     />
                   </label>
 
+                  {/* Notes */}
                   <label className="space-y-2 text-sm font-bold text-slate-700 md:col-span-2">
                     <span>Notes</span>
+
                     <textarea
                       rows={3}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Add payment details or remarks..."
+                      placeholder={
+                        transactionType === "refund"
+                          ? "Reason for refund..."
+                          : "Add payment details or remarks..."
+                      }
                       className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-orange-400"
                     />
                   </label>
                 </div>
 
+                {/* Booking summary */}
                 {selectedBooking && (
                   <div className="grid gap-3 rounded-2xl bg-slate-50 p-4 sm:grid-cols-3">
                     <div>
-                      <p className="text-xs text-slate-500">Booking amount</p>
+                      <p className="text-xs text-slate-500">
+                        Booking amount
+                      </p>
+
                       <p className="mt-1 font-black">
                         {money(Number(selectedBooking.booking_amount))}
                       </p>
                     </div>
+
                     <div>
-                      <p className="text-xs text-slate-500">Net amount paid</p>
+                      <p className="text-xs text-slate-500">
+                        Net amount paid
+                      </p>
+
                       <p className="mt-1 font-black text-emerald-700">
                         {money(Number(selectedBooking.customer_paid))}
                       </p>
                     </div>
+
                     <div>
                       <p className="text-xs text-slate-500">
                         {transactionType === "refund"
                           ? "Maximum refundable"
                           : "Remaining balance"}
                       </p>
+
                       <p className="mt-1 font-black text-orange-600">
-                        {money(
-                          transactionType === "refund"
-                            ? Number(selectedBooking.customer_paid)
-                            : selectedBalance
-                        )}
+                        {money(maximumTransactionAmount)}
                       </p>
                     </div>
                   </div>
                 )}
 
+                {/* Form actions */}
                 <div className="flex flex-wrap justify-end gap-3">
                   <button
                     type="button"
@@ -561,28 +684,44 @@ export default function PaymentsPage() {
                   >
                     Cancel
                   </button>
+
                   <button
                     type="submit"
-                    disabled={saving || !bookings.length}
-                    className="rounded-xl bg-orange-500 px-6 py-3 text-sm font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={
+                      saving ||
+                      !bookings.length ||
+                      maximumTransactionAmount <= 0
+                    }
+                    className={`rounded-xl px-6 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 ${
+                      transactionType === "refund"
+                        ? "bg-purple-600 hover:bg-purple-700"
+                        : "bg-orange-500 hover:bg-orange-600"
+                    }`}
                   >
-                    {saving ? "Saving..." : "Save transaction"}
+                    {saving
+                      ? "Saving..."
+                      : transactionType === "refund"
+                        ? "Save refund"
+                        : "Save payment"}
                   </button>
                 </div>
               </form>
             </section>
           )}
 
+          {/* Booking payment status */}
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
               <div>
                 <h2 className="text-lg font-black text-slate-900">
                   Booking payment status
                 </h2>
+
                 <p className="mt-1 text-sm text-slate-500">
                   Search bookings and see how much each customer owes.
                 </p>
               </div>
+
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input
                   value={search}
@@ -590,6 +729,7 @@ export default function PaymentsPage() {
                   placeholder="Search customer or route..."
                   className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-orange-400"
                 />
+
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
@@ -614,7 +754,7 @@ export default function PaymentsPage() {
               </p>
             ) : (
               <div className="mt-6 overflow-x-auto">
-                <table className="w-full min-w-[850px] text-left text-sm">
+                <table className="w-full min-w-[950px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
                       <th className="px-3 py-3">Customer / Route</th>
@@ -625,13 +765,12 @@ export default function PaymentsPage() {
                       <th className="px-3 py-3">Action</th>
                     </tr>
                   </thead>
+
                   <tbody>
                     {filteredBookings.map((booking) => {
-                      const balance = Math.max(
-                        Number(booking.booking_amount) -
-                          Number(booking.customer_paid),
-                        0
-                      );
+                      const balance = getOutstandingBalance(booking);
+
+                      const paid = Number(booking.customer_paid || 0);
 
                       return (
                         <tr
@@ -642,23 +781,29 @@ export default function PaymentsPage() {
                             <p className="font-bold text-slate-900">
                               {booking.customer_name}
                             </p>
+
                             <p className="mt-1 text-xs text-slate-500">
                               {booking.booking_type} · {booking.origin} →{" "}
                               {booking.destination}
                             </p>
+
                             <p className="mt-1 text-xs text-slate-400">
                               {booking.customer_phone}
                             </p>
                           </td>
+
                           <td className="px-3 py-4 font-semibold">
                             {money(Number(booking.booking_amount))}
                           </td>
+
                           <td className="px-3 py-4 font-semibold text-emerald-700">
-                            {money(Number(booking.customer_paid))}
+                            {money(paid)}
                           </td>
+
                           <td className="px-3 py-4 font-bold text-orange-600">
                             {money(balance)}
                           </td>
+
                           <td className="px-3 py-4">
                             <span
                               className={`rounded-full px-3 py-1.5 text-xs font-bold ${statusClass(
@@ -668,23 +813,49 @@ export default function PaymentsPage() {
                               {booking.payment_status}
                             </span>
                           </td>
+
                           <td className="px-3 py-4">
-                            <div className="flex gap-2">
-                              {balance > 0 && (
-                                <button
-                                  onClick={() => openPaymentForm(booking.id)}
-                                  className="rounded-lg bg-orange-50 px-3 py-2 text-xs font-bold text-orange-700 hover:bg-orange-100"
-                                >
-                                  Add payment
-                                </button>
-                              )}
-                              {balance > 0 && (
-                                <button
-                                  onClick={() => sendWhatsAppReminder(booking)}
-                                  className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
-                                >
-                                  WhatsApp
-                                </button>
+                            <div className="flex flex-wrap gap-2">
+                              {balance > 0 &&
+                                booking.payment_status !== "Refunded" && (
+                                  <button
+                                    onClick={() =>
+                                      openPaymentForm(booking.id)
+                                    }
+                                    className="rounded-lg bg-orange-50 px-3 py-2 text-xs font-bold text-orange-700 hover:bg-orange-100"
+                                  >
+                                    Add payment
+                                  </button>
+                                )}
+
+                              {paid > 0 &&
+                                booking.payment_status !== "Refunded" && (
+                                  <button
+                                    onClick={() =>
+                                      openRefundForm(booking.id)
+                                    }
+                                    className="rounded-lg bg-purple-50 px-3 py-2 text-xs font-bold text-purple-700 hover:bg-purple-100"
+                                  >
+                                    Refund
+                                  </button>
+                                )}
+
+                              {balance > 0 &&
+                                booking.payment_status !== "Refunded" && (
+                                  <button
+                                    onClick={() =>
+                                      sendWhatsAppReminder(booking)
+                                    }
+                                    className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                                  >
+                                    WhatsApp
+                                  </button>
+                                )}
+
+                              {booking.payment_status === "Refunded" && (
+                                <span className="rounded-lg bg-purple-50 px-3 py-2 text-xs font-bold text-purple-700">
+                                  Fully refunded
+                                </span>
                               )}
                             </div>
                           </td>
@@ -697,18 +868,22 @@ export default function PaymentsPage() {
             )}
           </section>
 
+          {/* Transaction history */}
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
             <div>
               <h2 className="text-lg font-black text-slate-900">
                 Transaction history
               </h2>
+
               <p className="mt-1 text-sm text-slate-500">
                 Every recorded payment and refund appears here.
               </p>
             </div>
 
             {loading ? (
-              <p className="py-8 text-sm text-slate-500">Loading...</p>
+              <p className="py-8 text-sm text-slate-500">
+                Loading...
+              </p>
             ) : transactions.length === 0 ? (
               <p className="py-8 text-center text-sm text-slate-500">
                 No transactions recorded yet.
@@ -717,8 +892,10 @@ export default function PaymentsPage() {
               <div className="mt-5 space-y-3">
                 {transactions.map((transaction) => {
                   const booking = bookingMap.get(transaction.booking_id);
+
                   const isRefund =
                     transaction.transaction_type === "refund";
+
                   const isOpening =
                     transaction.transaction_type === "opening_balance";
 
@@ -732,6 +909,7 @@ export default function PaymentsPage() {
                           <p className="font-bold text-slate-900">
                             {booking?.customer_name || "Booking"}
                           </p>
+
                           <span
                             className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                               isRefund
@@ -746,29 +924,36 @@ export default function PaymentsPage() {
                                 : "Payment"}
                           </span>
                         </div>
+
                         <p className="mt-1 text-xs text-slate-500">
                           {booking
                             ? `${booking.booking_type} · ${booking.origin} → ${booking.destination}`
                             : "Booking details unavailable"}
                         </p>
+
                         <p className="mt-1 text-xs text-slate-400">
                           {dateTime(transaction.created_at)} ·{" "}
                           {transaction.payment_method.replace("_", " ")}
                         </p>
+
                         {transaction.reference_number && (
                           <p className="mt-1 text-xs text-slate-500">
                             Ref: {transaction.reference_number}
                           </p>
                         )}
+
                         {transaction.notes && (
                           <p className="mt-1 text-xs text-slate-500">
                             {transaction.notes}
                           </p>
                         )}
                       </div>
+
                       <p
                         className={`text-lg font-black ${
-                          isRefund ? "text-purple-700" : "text-emerald-700"
+                          isRefund
+                            ? "text-purple-700"
+                            : "text-emerald-700"
                         }`}
                       >
                         {isRefund ? "− " : "+ "}

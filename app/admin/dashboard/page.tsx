@@ -15,6 +15,7 @@ type Enquiry = {
   status: string;
   follow_up_at: string | null;
   created_at: string;
+  customer_id: string | null;
 };
 
 type Booking = {
@@ -91,7 +92,8 @@ function getWhatsAppLink(phone: string, message?: string) {
 
 export default function AdminDashboard() {
   const router = useRouter();
-   const [currentDate, setCurrentDate] = useState<Date | null>(null);
+   
+   const [customerActionId, setCustomerActionId] = useState<string | null>(null);
 
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -218,6 +220,116 @@ export default function AdminDashboard() {
     setUpdatingId(null);
   }
 
+  async function createOrLinkCustomer(item: Enquiry) {
+  if (customerActionId) return;
+
+  if (item.customer_id) {
+    alert("This enquiry is already linked to a customer.");
+    return;
+  }
+
+  setCustomerActionId(item.id);
+  setError("");
+
+  let newCustomerId: string | null = null;
+
+  try {
+    const cleanPhone = item.phone.trim();
+    const cleanName = item.name.trim();
+
+    // Step 1: Find customer with the same phone number
+    const { data: existingCustomers, error: searchError } =
+      await supabase
+        .from("customers")
+        .select("id, name, phone")
+        .eq("phone", cleanPhone)
+        .limit(2);
+
+    if (searchError) throw searchError;
+
+    if (existingCustomers && existingCustomers.length > 1) {
+      throw new Error(
+        "Multiple customers have this phone number. Please resolve duplicates first."
+      );
+    }
+
+    let customerId: string;
+
+    if (existingCustomers && existingCustomers.length === 1) {
+      const existingCustomer = existingCustomers[0];
+
+      // Confirm if the same phone belongs to a differently named customer
+      if (
+        existingCustomer.name.trim().toLowerCase() !==
+        cleanName.toLowerCase()
+      ) {
+        const confirmed = window.confirm(
+          `A customer named "${existingCustomer.name}" already has this phone number. Do you want to link this enquiry to that customer?`
+        );
+
+        if (!confirmed) return;
+      }
+
+      customerId = existingCustomer.id;
+    } else {
+      // Step 2: Create a new customer
+      const { data: newCustomer, error: insertError } =
+        await supabase
+          .from("customers")
+          .insert({
+            name: cleanName,
+            phone: cleanPhone,
+          })
+          .select("id")
+          .single();
+
+      if (insertError) throw insertError;
+
+      customerId = newCustomer.id;
+      newCustomerId = customerId;
+    }
+
+    // Step 3: Link enquiry to customer
+    const { error: linkError } = await supabase
+      .from("enquiries")
+      .update({ customer_id: customerId })
+      .eq("id", item.id)
+      .is("customer_id", null);
+
+    if (linkError) throw linkError;
+
+    // Step 4: Update local dashboard
+    setEnquiries((current) =>
+      current.map((enquiry) =>
+        enquiry.id === item.id
+          ? { ...enquiry, customer_id: customerId }
+          : enquiry
+      )
+    );
+
+    alert("Customer successfully created/linked!");
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Unable to link customer.";
+
+    // Clean up a newly created customer if linking failed
+    if (newCustomerId) {
+      const { error: cleanupError } = await supabase
+        .from("customers")
+        .delete()
+        .eq("id", newCustomerId);
+
+      if (cleanupError) {
+        console.error("Customer cleanup failed:", cleanupError);
+      }
+    }
+
+    setError(message);
+  } finally {
+    setCustomerActionId(null);
+  }
+}
+
   const services = useMemo(
     () => [...new Set(enquiries.map((item) => item.service))],
     [enquiries]
@@ -303,7 +415,7 @@ export default function AdminDashboard() {
   ).length;
 
   // Last 6 months collection chart
-  
+
 const [monthlyCollection, setMonthlyCollection] = useState<
   {
     key: string;
@@ -1021,6 +1133,7 @@ useEffect(() => {
                           <th className="px-6 py-4">Status</th>
                           <th className="px-6 py-4">Follow-up</th>
                           <th className="px-6 py-4">Contact</th>
+                          <th className="px-6 py-4">Customer</th>
                         </tr>
                       </thead>
 
@@ -1101,6 +1214,7 @@ useEffect(() => {
                               />
                             </td>
 
+
                             <td className="px-6 py-5">
                               <a
                                 href={getWhatsAppLink(item.phone)}
@@ -1111,6 +1225,23 @@ useEffect(() => {
                                 WhatsApp ↗
                               </a>
                             </td>
+                            <td className="px-6 py-5">
+  {item.customer_id ? (
+    <span className="inline-flex rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
+      ✓ Linked
+    </span>
+  ) : (
+    <button
+      onClick={() => createOrLinkCustomer(item)}
+      disabled={customerActionId !== null}
+      className="rounded-lg bg-[#101c35] px-3 py-2 text-xs font-bold text-white transition hover:bg-slate-700 disabled:opacity-50"
+    >
+      {customerActionId === item.id
+        ? "Processing..."
+        : "Create / Link"}
+    </button>
+  )}
+</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1226,6 +1357,21 @@ useEffect(() => {
                         >
                           Open WhatsApp chat ↗
                         </a>
+                        {item.customer_id ? (
+  <div className="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-center text-sm font-bold text-emerald-700">
+    ✓ Customer linked
+  </div>
+) : (
+  <button
+    onClick={() => createOrLinkCustomer(item)}
+    disabled={customerActionId !== null}
+    className="mt-3 w-full rounded-xl bg-[#101c35] px-4 py-3 text-sm font-bold text-white hover:bg-slate-700 disabled:opacity-50"
+  >
+    {customerActionId === item.id
+      ? "Processing..."
+      : "Create / Link Customer"}
+  </button>
+)}
                       </article>
                     ))}
                   </div>
