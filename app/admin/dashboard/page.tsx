@@ -369,31 +369,66 @@ export default function AdminDashboard() {
   });
 
   // Financial calculations
-  const totalBookingValue = bookings.reduce(
-    (sum, item) => sum + Number(item.booking_amount || 0),
-    0
-  );
+  // const totalBookingValue = bookings.reduce(
+  //   (sum, item) => sum + Number(item.booking_amount || 0),
+  //   0
+  // );
+
+  const totalBookingValue = bookings.reduce((sum, item) => {
+  const isRefunded = item.payment_status === "Refunded";
+  const isCancelled =
+    item.booking_status?.toLowerCase() === "cancelled";
+
+  if (isRefunded || isCancelled) return sum;
+
+  return sum + Number(item.booking_amount || 0);
+}, 0);
 
   const totalCollection = bookings.reduce(
     (sum, item) => sum + Number(item.customer_paid || 0),
     0
   );
 
-  const totalOutstanding = bookings.reduce(
-    (sum, item) =>
-      sum +
-      Math.max(
-        Number(item.booking_amount || 0) -
-          Number(item.customer_paid || 0),
-        0
-      ),
+  // const totalOutstanding = bookings.reduce(
+  //   (sum, item) =>
+  //     sum +
+  //     Math.max(
+  //       Number(item.booking_amount || 0) -
+  //         Number(item.customer_paid || 0),
+  //       0
+  //     ),
+  //   0
+  // );
+
+  const totalOutstanding = bookings.reduce((sum, item) => {
+  const bookingAmount = Number(item.booking_amount || 0);
+  const customerPaid = Number(item.customer_paid || 0);
+
+  const isCancelled =
+    item.booking_status?.toLowerCase() === "cancelled";
+
+  if (isCancelled) return sum;
+
+  const outstanding = Math.max(
+    bookingAmount - customerPaid,
     0
   );
 
-  const totalCommission = bookings.reduce(
-    (sum, item) => sum + Number(item.commission_amount || 0),
-    0
-  );
+  return sum + outstanding;
+}, 0);
+
+  // const totalCommission = bookings.reduce(
+  //   (sum, item) => sum + Number(item.commission_amount || 0),
+  //   0
+  // );
+
+const totalCommission = bookings.reduce((sum, item) => {
+  const isRefunded = item.payment_status === "Refunded";
+
+  return sum + (isRefunded
+    ? 0
+    : Number(item.commission_amount || 0));
+}, 0);
 
   const totalProviderCost = bookings.reduce(
     (sum, item) => sum + Number(item.provider_cost || 0),

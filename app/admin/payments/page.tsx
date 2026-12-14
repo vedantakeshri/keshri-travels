@@ -200,11 +200,23 @@ export default function PaymentsPage() {
     0
   );
 
-  const totalBookingAmount = bookings.reduce(
-    (sum, booking) =>
-      sum + Number(booking.booking_amount || 0),
-    0
-  );
+  // const totalBookingAmount = bookings.reduce(
+  //   (sum, booking) =>
+  //     sum + Number(booking.booking_amount || 0),
+  //   0
+  // );
+
+  const totalBookingAmount = bookings.reduce((sum, booking) => {
+  const isCancelled =
+    booking.booking_status?.toLowerCase() === "cancelled";
+
+  const isRefunded =
+    booking.payment_status?.toLowerCase() === "refunded";
+
+  if (isCancelled || isRefunded) return sum;
+
+  return sum + Number(booking.booking_amount || 0);
+}, 0);
 
   const totalOutstanding = bookings.reduce(
     (sum, booking) =>

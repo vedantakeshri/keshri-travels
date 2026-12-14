@@ -28,6 +28,14 @@ type Booking = {
   created_at: string;
 };
 
+type PaymentTransaction = {
+  id: string;
+  booking_id: string;
+  transaction_type: "payment" | "refund" | "opening_balance";
+  amount: number;
+  created_at: string;
+};
+
 const initialForm = {
   customer_name: "",
   customer_phone: "",
@@ -82,6 +90,8 @@ export default function BookingsPage() {
   const router = useRouter();
 
   const [bookings, setBookings] = useState<Booking[]>([]);
+const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
+  
   const [form, setForm] = useState(initialForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -92,23 +102,60 @@ export default function BookingsPage() {
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
 
-  const loadBookings = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  // const loadBookings = useCallback(async () => {
+  //   setLoading(true);
+  //   setError("");
 
-    const { data, error } = await supabase
+  //   const { data, error } = await supabase
+  //     .from("bookings")
+  //     .select("*")
+  //     .order("created_at", { ascending: false });
+
+  //   if (error) {
+  //     setError(error.message);
+  //   } else {
+  //     setBookings((data || []) as Booking[]);
+  //   }
+
+  //   setLoading(false);
+  // }, []);
+
+  const loadBookings = useCallback(async () => {
+  setLoading(true);
+  setError("");
+
+  const [bookingResult, transactionResult] = await Promise.all([
+    supabase
       .from("bookings")
       .select("*")
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false }),
 
-    if (error) {
-      setError(error.message);
-    } else {
-      setBookings((data || []) as Booking[]);
-    }
+    supabase
+      .from("payment_transactions")
+      .select("id, booking_id, transaction_type, amount, created_at")
+      .order("created_at", { ascending: false }),
+  ]);
 
-    setLoading(false);
-  }, []);
+  if (bookingResult.error) {
+    setError(bookingResult.error.message);
+  } else {
+    setBookings((bookingResult.data || []) as Booking[]);
+  }
+
+  if (transactionResult.error) {
+    setError((current) =>
+      current
+        ? `${current} | Transactions: ${transactionResult.error.message}`
+        : `Transactions: ${transactionResult.error.message}`
+    );
+  } else {
+    setTransactions(
+      (transactionResult.data || []) as PaymentTransaction[]
+    );
+  }
+
+  setLoading(false);
+}, []);
 
   useEffect(() => {
     let active = true;
@@ -272,12 +319,49 @@ export default function BookingsPage() {
   }, [bookings, filter, typeFilter, search]);
 
   const stats = useMemo(() => {
-    const pendingPayments = bookings.reduce(
-      (sum, b) =>
-        sum +
-        Math.max(0, Number(b.booking_amount) - Number(b.customer_paid)),
-      0
-    );
+    // const pendingPayments = bookings.reduce(
+    //   (sum, b) =>
+    //     sum +
+    //     Math.max(0, Number(b.booking_amount) - Number(b.customer_paid)),
+    //   0
+    // );
+
+    const pendingPayments = bookings.reduce((sum, booking) => {
+  const isCancelled =
+    booking.booking_status?.toLowerCase() === "cancelled";
+
+  if (isCancelled) return sum;
+
+  const bookingTransactions = transactions.filter(
+    (transaction) => transaction.booking_id === booking.id
+  );
+
+  const hasTransactions = bookingTransactions.length > 0;
+
+  const netPaid = hasTransactions
+    ? bookingTransactions.reduce((total, transaction) => {
+        if (
+          transaction.transaction_type === "payment" ||
+          transaction.transaction_type === "opening_balance"
+        ) {
+          return total + Number(transaction.amount || 0);
+        }
+
+        if (transaction.transaction_type === "refund") {
+          return total - Number(transaction.amount || 0);
+        }
+
+        return total;
+      }, 0)
+    : Number(booking.customer_paid || 0);
+
+  const outstanding = Math.max(
+    0,
+    Number(booking.booking_amount || 0) - Math.max(netPaid, 0)
+  );
+
+  return sum + outstanding;
+}, 0);
 
     return {
       total: bookings.length,
