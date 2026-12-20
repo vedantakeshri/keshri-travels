@@ -92,8 +92,10 @@ function getWhatsAppLink(phone: string, message?: string) {
 
 export default function AdminDashboard() {
   const router = useRouter();
-   
-   const [customerActionId, setCustomerActionId] = useState<string | null>(null);
+
+  const [customerActionId, setCustomerActionId] = useState<string | null>(
+    null
+  );
 
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -112,25 +114,28 @@ export default function AdminDashboard() {
     setError("");
     setRefreshing(true);
 
-    const [enquiryResult, bookingResult, transactionResult] =
-      await Promise.all([
-        supabase
-          .from("enquiries")
-          .select("*")
-          .order("created_at", { ascending: false }),
+    const [
+      enquiryResult,
+      bookingResult,
+      transactionResult,
+    ] = await Promise.all([
+      supabase
+        .from("enquiries")
+        .select("*")
+        .order("created_at", { ascending: false }),
 
-        supabase
-          .from("bookings")
-          .select(
-            "id, customer_name, customer_phone, booking_type, origin, destination, travel_date, booking_amount, customer_paid, provider_cost, commission_amount, payment_status, booking_status, created_at"
-          )
-          .order("created_at", { ascending: false }),
+      supabase
+        .from("bookings")
+        .select(
+          "id, customer_name, customer_phone, booking_type, origin, destination, travel_date, booking_amount, customer_paid, provider_cost, commission_amount, payment_status, booking_status, created_at"
+        )
+        .order("created_at", { ascending: false }),
 
-        supabase
-          .from("payment_transactions")
-          .select("id, booking_id, transaction_type, amount, created_at")
-          .order("created_at", { ascending: false }),
-      ]);
+      supabase
+        .from("payment_transactions")
+        .select("id, booking_id, transaction_type, amount, created_at")
+        .order("created_at", { ascending: false }),
+    ]);
 
     if (enquiryResult.error) {
       setError(`Enquiries: ${enquiryResult.error.message}`);
@@ -221,121 +226,122 @@ export default function AdminDashboard() {
   }
 
   async function createOrLinkCustomer(item: Enquiry) {
-  if (customerActionId) return;
+    if (customerActionId) return;
 
-  if (item.customer_id) {
-    alert("This enquiry is already linked to a customer.");
-    return;
-  }
-
-  setCustomerActionId(item.id);
-  setError("");
-
-  let newCustomerId: string | null = null;
-
-  try {
-    const cleanPhone = item.phone.trim();
-    const cleanName = item.name.trim();
-
-    // Step 1: Find customer with the same phone number
-    const { data: existingCustomers, error: searchError } =
-      await supabase
-        .from("customers")
-        .select("id, name, phone")
-        .eq("phone", cleanPhone)
-        .limit(2);
-
-    if (searchError) throw searchError;
-
-    if (existingCustomers && existingCustomers.length > 1) {
-      throw new Error(
-        "Multiple customers have this phone number. Please resolve duplicates first."
-      );
+    if (item.customer_id) {
+      alert("This enquiry is already linked to a customer.");
+      return;
     }
 
-    let customerId: string;
+    setCustomerActionId(item.id);
+    setError("");
 
-    if (existingCustomers && existingCustomers.length === 1) {
-      const existingCustomer = existingCustomers[0];
+    let newCustomerId: string | null = null;
 
-      // Confirm if the same phone belongs to a differently named customer
-      if (
-        existingCustomer.name.trim().toLowerCase() !==
-        cleanName.toLowerCase()
-      ) {
-        const confirmed = window.confirm(
-          `A customer named "${existingCustomer.name}" already has this phone number. Do you want to link this enquiry to that customer?`
-        );
+    try {
+      const cleanPhone = item.phone.trim();
+      const cleanName = item.name.trim();
 
-        if (!confirmed) return;
-      }
-
-      customerId = existingCustomer.id;
-    } else {
-      // Step 2: Create a new customer
-      const { data: newCustomer, error: insertError } =
+      // Step 1: Find customer with the same phone number
+      const { data: existingCustomers, error: searchError } =
         await supabase
           .from("customers")
-          .insert({
-            name: cleanName,
-            phone: cleanPhone,
-          })
-          .select("id")
-          .single();
+          .select("id, name, phone")
+          .eq("phone", cleanPhone)
+          .limit(2);
 
-      if (insertError) throw insertError;
+      if (searchError) throw searchError;
 
-      customerId = newCustomer.id;
-      newCustomerId = customerId;
-    }
-
-    // Step 3: Link enquiry to customer
-    const { error: linkError } = await supabase
-      .from("enquiries")
-      .update({ customer_id: customerId })
-      .eq("id", item.id)
-      .is("customer_id", null);
-
-    if (linkError) throw linkError;
-
-    // Step 4: Update local dashboard
-    setEnquiries((current) =>
-      current.map((enquiry) =>
-        enquiry.id === item.id
-          ? { ...enquiry, customer_id: customerId }
-          : enquiry
-      )
-    );
-
-    alert("Customer successfully created/linked!");
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Unable to link customer.";
-
-    // Clean up a newly created customer if linking failed
-    if (newCustomerId) {
-      const { error: cleanupError } = await supabase
-        .from("customers")
-        .delete()
-        .eq("id", newCustomerId);
-
-      if (cleanupError) {
-        console.error("Customer cleanup failed:", cleanupError);
+      if (existingCustomers && existingCustomers.length > 1) {
+        throw new Error(
+          "Multiple customers have this phone number. Please resolve duplicates first."
+        );
       }
-    }
 
-    setError(message);
-  } finally {
-    setCustomerActionId(null);
+      let customerId: string;
+
+      if (existingCustomers && existingCustomers.length === 1) {
+        const existingCustomer = existingCustomers[0];
+
+        if (
+          existingCustomer.name.trim().toLowerCase() !==
+          cleanName.toLowerCase()
+        ) {
+          const confirmed = window.confirm(
+            `A customer named "${existingCustomer.name}" already has this phone number. Do you want to link this enquiry to that customer?`
+          );
+
+          if (!confirmed) return;
+        }
+
+        customerId = existingCustomer.id;
+      } else {
+        // Step 2: Create a new customer
+        const { data: newCustomer, error: insertError } =
+          await supabase
+            .from("customers")
+            .insert({
+              name: cleanName,
+              phone: cleanPhone,
+            })
+            .select("id")
+            .single();
+
+        if (insertError) throw insertError;
+
+        customerId = newCustomer.id;
+        newCustomerId = customerId;
+      }
+
+      // Step 3: Link enquiry to customer
+      const { error: linkError } = await supabase
+        .from("enquiries")
+        .update({ customer_id: customerId })
+        .eq("id", item.id)
+        .is("customer_id", null);
+
+      if (linkError) throw linkError;
+
+      // Step 4: Update local dashboard
+      setEnquiries((current) =>
+        current.map((enquiry) =>
+          enquiry.id === item.id
+            ? { ...enquiry, customer_id: customerId }
+            : enquiry
+        )
+      );
+
+      alert("Customer successfully created/linked!");
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Unable to link customer.";
+
+      if (newCustomerId) {
+        const { error: cleanupError } = await supabase
+          .from("customers")
+          .delete()
+          .eq("id", newCustomerId);
+
+        if (cleanupError) {
+          console.error("Customer cleanup failed:", cleanupError);
+        }
+      }
+
+      setError(message);
+    } finally {
+      setCustomerActionId(null);
+    }
   }
-}
 
   const services = useMemo(
     () => [...new Set(enquiries.map((item) => item.service))],
     [enquiries]
   );
 
-  // Enquiry statistics
+  // ==========================================
+  // ENQUIRY STATISTICS
+  // ==========================================
+
   const followUpsDue = enquiries.filter((item) => {
     if (!today || !item.follow_up_at) return false;
     if (["Completed", "Cancelled"].includes(item.status)) return false;
@@ -368,67 +374,106 @@ export default function AdminDashboard() {
     return matchesSearch && matchesStatus && matchesService;
   });
 
-  // Financial calculations
-  // const totalBookingValue = bookings.reduce(
-  //   (sum, item) => sum + Number(item.booking_amount || 0),
-  //   0
-  // );
+  // ==========================================
+  // DAILY INSIGHTS
+  // ==========================================
+
+  const todaysBookings = bookings.filter(
+    (item) =>
+      today && dateKey(new Date(item.created_at)) === today
+  );
+
+  const todaysEnquiries = enquiries.filter(
+    (item) =>
+      today && dateKey(new Date(item.created_at)) === today
+  );
+
+  const todaysTransactions = transactions.filter(
+    (item) =>
+      today && dateKey(new Date(item.created_at)) === today
+  );
+
+  // Today's booking value
+  const todaysBookingValue = todaysBookings.reduce((sum, item) => {
+    const isRefunded = item.payment_status === "Refunded";
+    const isCancelled =
+      item.booking_status?.toLowerCase() === "cancelled";
+
+    if (isRefunded || isCancelled) return sum;
+
+    return sum + Number(item.booking_amount || 0);
+  }, 0);
+
+  // Today's collection = payments + opening balance - refunds
+  const todaysCollection = todaysTransactions.reduce((sum, item) => {
+    if (
+      item.transaction_type === "payment" ||
+      item.transaction_type === "opening_balance"
+    ) {
+      return sum + Number(item.amount || 0);
+    }
+
+    if (item.transaction_type === "refund") {
+      return sum - Number(item.amount || 0);
+    }
+
+    return sum;
+  }, 0);
+
+  // Commission from bookings created today
+  const todaysCommission = todaysBookings.reduce((sum, item) => {
+    const isRefunded = item.payment_status === "Refunded";
+
+    return (
+      sum +
+      (isRefunded ? 0 : Number(item.commission_amount || 0))
+    );
+  }, 0);
+
+  // ==========================================
+  // OVERALL FINANCIAL CALCULATIONS
+  // ==========================================
 
   const totalBookingValue = bookings.reduce((sum, item) => {
-  const isRefunded = item.payment_status === "Refunded";
-  const isCancelled =
-    item.booking_status?.toLowerCase() === "cancelled";
+    const isRefunded = item.payment_status === "Refunded";
+    const isCancelled =
+      item.booking_status?.toLowerCase() === "cancelled";
 
-  if (isRefunded || isCancelled) return sum;
+    if (isRefunded || isCancelled) return sum;
 
-  return sum + Number(item.booking_amount || 0);
-}, 0);
+    return sum + Number(item.booking_amount || 0);
+  }, 0);
 
   const totalCollection = bookings.reduce(
     (sum, item) => sum + Number(item.customer_paid || 0),
     0
   );
 
-  // const totalOutstanding = bookings.reduce(
-  //   (sum, item) =>
-  //     sum +
-  //     Math.max(
-  //       Number(item.booking_amount || 0) -
-  //         Number(item.customer_paid || 0),
-  //       0
-  //     ),
-  //   0
-  // );
-
   const totalOutstanding = bookings.reduce((sum, item) => {
-  const bookingAmount = Number(item.booking_amount || 0);
-  const customerPaid = Number(item.customer_paid || 0);
+    const bookingAmount = Number(item.booking_amount || 0);
+    const customerPaid = Number(item.customer_paid || 0);
 
-  const isCancelled =
-    item.booking_status?.toLowerCase() === "cancelled";
+    const isCancelled =
+      item.booking_status?.toLowerCase() === "cancelled";
 
-  if (isCancelled) return sum;
+    if (isCancelled) return sum;
 
-  const outstanding = Math.max(
-    bookingAmount - customerPaid,
-    0
-  );
+    const outstanding = Math.max(
+      bookingAmount - customerPaid,
+      0
+    );
 
-  return sum + outstanding;
-}, 0);
+    return sum + outstanding;
+  }, 0);
 
-  // const totalCommission = bookings.reduce(
-  //   (sum, item) => sum + Number(item.commission_amount || 0),
-  //   0
-  // );
+  const totalCommission = bookings.reduce((sum, item) => {
+    const isRefunded = item.payment_status === "Refunded";
 
-const totalCommission = bookings.reduce((sum, item) => {
-  const isRefunded = item.payment_status === "Refunded";
-
-  return sum + (isRefunded
-    ? 0
-    : Number(item.commission_amount || 0));
-}, 0);
+    return (
+      sum +
+      (isRefunded ? 0 : Number(item.commission_amount || 0))
+    );
+  }, 0);
 
   const totalProviderCost = bookings.reduce(
     (sum, item) => sum + Number(item.provider_cost || 0),
@@ -449,70 +494,73 @@ const totalCommission = bookings.reduce((sum, item) => {
     (item) => item.booking_type === "Bus"
   ).length;
 
-  // Last 6 months collection chart
+  // ==========================================
+  // MONTHLY COLLECTION CHART
+  // ==========================================
 
-const [monthlyCollection, setMonthlyCollection] = useState<
-  {
-    key: string;
-    label: string;
-    amount: number;
-  }[]
->([]);
+  const [monthlyCollection, setMonthlyCollection] = useState<
+    {
+      key: string;
+      label: string;
+      amount: number;
+    }[]
+  >([]);
 
-useEffect(() => {
-  const currentDate = new Date();
+  useEffect(() => {
+    if (!today) return;
 
-  const months: {
-    key: string;
-    label: string;
-    amount: number;
-  }[] = [];
+    const currentDate = new Date();
 
-  for (let i = 5; i >= 0; i--) {
-    const date = new Date(
-      currentDate.getFullYear(),
-      currentDate.getMonth() - i,
-      1
-    );
+    const months: {
+      key: string;
+      label: string;
+      amount: number;
+    }[] = [];
 
-    const key = `${date.getFullYear()}-${String(
-      date.getMonth() + 1
-    ).padStart(2, "0")}`;
+    for (let i = 5; i >= 0; i--) {
+      const date = new Date(
+        currentDate.getFullYear(),
+        currentDate.getMonth() - i,
+        1
+      );
 
-    months.push({
-      key,
-      label: date.toLocaleDateString("en-IN", {
-        month: "short",
-        year: "2-digit",
-      }),
-      amount: 0,
-    });
-  }
+      const key = `${date.getFullYear()}-${String(
+        date.getMonth() + 1
+      ).padStart(2, "0")}`;
 
-  transactions.forEach((transaction) => {
-    const transactionDate = new Date(transaction.created_at);
-
-    const key = `${transactionDate.getFullYear()}-${String(
-      transactionDate.getMonth() + 1
-    ).padStart(2, "0")}`;
-
-    const month = months.find((item) => item.key === key);
-
-    if (!month) return;
-
-    if (
-      transaction.transaction_type === "payment" ||
-      transaction.transaction_type === "opening_balance"
-    ) {
-      month.amount += Number(transaction.amount || 0);
-    } else if (transaction.transaction_type === "refund") {
-      month.amount -= Number(transaction.amount || 0);
+      months.push({
+        key,
+        label: date.toLocaleDateString("en-IN", {
+          month: "short",
+          year: "2-digit",
+        }),
+        amount: 0,
+      });
     }
-  });
 
-  setMonthlyCollection(months);
-}, [transactions]);
+    transactions.forEach((transaction) => {
+      const transactionDate = new Date(transaction.created_at);
 
+      const key = `${transactionDate.getFullYear()}-${String(
+        transactionDate.getMonth() + 1
+      ).padStart(2, "0")}`;
+
+      const month = months.find((item) => item.key === key);
+
+      if (!month) return;
+
+      if (
+        transaction.transaction_type === "payment" ||
+        transaction.transaction_type === "opening_balance"
+      ) {
+        month.amount += Number(transaction.amount || 0);
+      } else if (transaction.transaction_type === "refund") {
+        month.amount -= Number(transaction.amount || 0);
+      }
+    });
+
+    setMonthlyCollection(months);
+  }, [transactions, today]);
 
   const maxMonthlyCollection = Math.max(
     ...monthlyCollection.map((item) => item.amount),
@@ -520,6 +568,10 @@ useEffect(() => {
   );
 
   const recentBookings = bookings.slice(0, 5);
+
+  // ==========================================
+  // STATISTICS CARDS
+  // ==========================================
 
   const enquiryStats = [
     {
@@ -582,6 +634,59 @@ useEffect(() => {
       note: "Recorded booking commission",
     },
   ];
+
+  // ==========================================
+  // DAILY INSIGHT CARDS
+  // ==========================================
+
+  const dailyInsightStats = [
+    {
+      label: "Bookings today",
+      value: String(todaysBookings.length),
+      icon: "✈",
+      color: "bg-blue-50 text-blue-700",
+      note: "New bookings created today",
+    },
+    {
+      label: "Booking value today",
+      value: money(todaysBookingValue),
+      icon: "₹",
+      color: "bg-indigo-50 text-indigo-700",
+      note: "Excluding cancelled and refunded bookings",
+    },
+    {
+      label: "Net collection today",
+      value: money(todaysCollection),
+      icon: "↗",
+      color: "bg-emerald-50 text-emerald-700",
+      note: "Payments minus refunds today",
+    },
+    {
+      label: "Commission today",
+      value: money(todaysCommission),
+      icon: "◈",
+      color: "bg-violet-50 text-violet-700",
+      note: "Recorded commission on today's bookings",
+    },
+    {
+      label: "New enquiries today",
+      value: String(todaysEnquiries.length),
+      icon: "✦",
+      color: "bg-orange-50 text-orange-700",
+      note: "Customer requests received today",
+    },
+    {
+      label: "Follow-ups due",
+      value: String(followUpsDue.length),
+      icon: "◷",
+      color: "bg-amber-50 text-amber-700",
+      note: "Due today or overdue",
+    },
+  ];
+
+  // ==========================================
+  // RENDER
+  // ==========================================
 
   return (
     <main className="min-h-screen bg-[#f5f6fa] text-slate-800">
@@ -658,6 +763,163 @@ useEffect(() => {
 
               <div className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full border-[35px] border-white/5" />
               <div className="pointer-events-none absolute -bottom-32 right-32 h-64 w-64 rounded-full border-[30px] border-orange-400/10" />
+            </section>
+
+            {/* ================================== */}
+            {/* DAILY INSIGHTS */}
+            {/* ================================== */}
+
+            <section>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">
+                    Daily Insights
+                  </h3>
+
+                  <p className="mt-1 text-sm text-slate-500">
+                    Your business performance for today
+                    {today &&
+                      ` · ${new Date(
+                        `${today}T12:00:00`
+                      ).toLocaleDateString("en-IN", {
+                        day: "2-digit",
+                        month: "long",
+                        year: "numeric",
+                      })}`}
+                  </p>
+                </div>
+
+                <span className="rounded-full bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
+                  ● Daily overview
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {dailyInsightStats.map((item) => (
+                  <div
+                    key={item.label}
+                    className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-slate-500">
+                        {item.label}
+                      </p>
+
+                      <div
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl font-bold ${item.color}`}
+                      >
+                        {item.icon}
+                      </div>
+                    </div>
+
+                    <p className="mt-4 break-words text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+                      {loading ? "..." : item.value}
+                    </p>
+
+                    <p className="mt-2 text-xs text-slate-400">
+                      {item.note}
+                    </p>
+
+                    {item.label === "Follow-ups due" && (
+                      <a
+                        href="#followups"
+                        className="mt-3 inline-flex text-xs font-bold text-orange-600 hover:text-orange-700"
+                      >
+                        View follow-ups →
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* DAILY ACTIVITY SUMMARY */}
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-lg text-blue-700">
+                      ◫
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-slate-900">
+                        Today's activity
+                      </h4>
+                      <p className="text-xs text-slate-400">
+                        Bookings and enquiries created today
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-2 gap-4">
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-xs font-medium text-slate-500">
+                        Flight bookings
+                      </p>
+                      <p className="mt-2 text-2xl font-black text-blue-700">
+                        {loading
+                          ? "..."
+                          : todaysBookings.filter(
+                              (item) => item.booking_type === "Flight"
+                            ).length}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-xs font-medium text-slate-500">
+                        Bus bookings
+                      </p>
+                      <p className="mt-2 text-2xl font-black text-orange-600">
+                        {loading
+                          ? "..."
+                          : todaysBookings.filter(
+                              (item) => item.booking_type === "Bus"
+                            ).length}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-50 text-lg text-orange-700">
+                      ◷
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-slate-900">
+                        Action required
+                      </h4>
+                      <p className="text-xs text-slate-400">
+                        Things that need your attention
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 space-y-3">
+                    <a
+                      href="#followups"
+                      className="flex items-center justify-between rounded-xl bg-orange-50 p-3 transition hover:bg-orange-100"
+                    >
+                      <span className="text-sm font-semibold text-slate-700">
+                        Follow-ups due
+                      </span>
+                      <span className="rounded-full bg-orange-100 px-3 py-1 text-sm font-black text-orange-700">
+                        {loading ? "..." : followUpsDue.length}
+                      </span>
+                    </a>
+
+                    <a
+                      href="/admin/payments"
+                      className="flex items-center justify-between rounded-xl bg-amber-50 p-3 transition hover:bg-amber-100"
+                    >
+                      <span className="text-sm font-semibold text-slate-700">
+                        Pending / partial payments
+                      </span>
+                      <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-black text-amber-700">
+                        {loading ? "..." : pendingPayments.length}
+                      </span>
+                    </a>
+                  </div>
+                </div>
+              </div>
             </section>
 
             {/* FINANCIAL OVERVIEW */}
@@ -1249,7 +1511,6 @@ useEffect(() => {
                               />
                             </td>
 
-
                             <td className="px-6 py-5">
                               <a
                                 href={getWhatsAppLink(item.phone)}
@@ -1260,23 +1521,26 @@ useEffect(() => {
                                 WhatsApp ↗
                               </a>
                             </td>
+
                             <td className="px-6 py-5">
-  {item.customer_id ? (
-    <span className="inline-flex rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
-      ✓ Linked
-    </span>
-  ) : (
-    <button
-      onClick={() => createOrLinkCustomer(item)}
-      disabled={customerActionId !== null}
-      className="rounded-lg bg-[#101c35] px-3 py-2 text-xs font-bold text-white transition hover:bg-slate-700 disabled:opacity-50"
-    >
-      {customerActionId === item.id
-        ? "Processing..."
-        : "Create / Link"}
-    </button>
-  )}
-</td>
+                              {item.customer_id ? (
+                                <span className="inline-flex rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
+                                  ✓ Linked
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() =>
+                                    createOrLinkCustomer(item)
+                                  }
+                                  disabled={customerActionId !== null}
+                                  className="rounded-lg bg-[#101c35] px-3 py-2 text-xs font-bold text-white transition hover:bg-slate-700 disabled:opacity-50"
+                                >
+                                  {customerActionId === item.id
+                                    ? "Processing..."
+                                    : "Create / Link"}
+                                </button>
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -1313,14 +1577,18 @@ useEffect(() => {
 
                         <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                           <div>
-                            <p className="text-xs text-slate-400">Service</p>
+                            <p className="text-xs text-slate-400">
+                              Service
+                            </p>
                             <p className="mt-1 font-semibold">
                               {item.service}
                             </p>
                           </div>
 
                           <div>
-                            <p className="text-xs text-slate-400">Received</p>
+                            <p className="text-xs text-slate-400">
+                              Received
+                            </p>
                             <p className="mt-1 font-semibold">
                               {formatDate(item.created_at)}
                             </p>
@@ -1392,21 +1660,24 @@ useEffect(() => {
                         >
                           Open WhatsApp chat ↗
                         </a>
+
                         {item.customer_id ? (
-  <div className="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-center text-sm font-bold text-emerald-700">
-    ✓ Customer linked
-  </div>
-) : (
-  <button
-    onClick={() => createOrLinkCustomer(item)}
-    disabled={customerActionId !== null}
-    className="mt-3 w-full rounded-xl bg-[#101c35] px-4 py-3 text-sm font-bold text-white hover:bg-slate-700 disabled:opacity-50"
-  >
-    {customerActionId === item.id
-      ? "Processing..."
-      : "Create / Link Customer"}
-  </button>
-)}
+                          <div className="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-center text-sm font-bold text-emerald-700">
+                            ✓ Customer linked
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() =>
+                              createOrLinkCustomer(item)
+                            }
+                            disabled={customerActionId !== null}
+                            className="mt-3 w-full rounded-xl bg-[#101c35] px-4 py-3 text-sm font-bold text-white hover:bg-slate-700 disabled:opacity-50"
+                          >
+                            {customerActionId === item.id
+                              ? "Processing..."
+                              : "Create / Link Customer"}
+                          </button>
+                        )}
                       </article>
                     ))}
                   </div>

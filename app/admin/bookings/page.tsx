@@ -68,6 +68,20 @@ function getPaymentStatus(amount: number, paid: number) {
   return "Pending";
 }
 
+function normalizePhone(phone: string) {
+  let digits = phone.replace(/\D/g, "");
+
+  if (digits.length === 12 && digits.startsWith("91")) {
+    digits = digits.slice(2);
+  }
+
+  if (digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
+
+  return digits;
+}
+
 function statusStyle(status: string) {
   switch (status) {
     case "Booked":
@@ -199,51 +213,112 @@ const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
     }));
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setError("");
-    setSuccess("");
 
-    const amount = Number(form.booking_amount || 0);
-    const paid = Number(form.customer_paid || 0);
-    const providerCost = Number(form.provider_cost || 0);
-    const commission = Number(form.commission_amount || 0);
-    const passengers = Number(form.passenger_count);
+const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  setError("");
+  setSuccess("");
 
-    if (form.customer_phone.replace(/\D/g, "").length < 10) {
-      setError("Please enter a valid customer phone number.");
-      return;
+  const amount = Number(form.booking_amount || 0);
+  const paid = Number(form.customer_paid || 0);
+  const providerCost = Number(form.provider_cost || 0);
+  const commission = Number(form.commission_amount || 0);
+  const passengers = Number(form.passenger_count);
+
+  const customerName = form.customer_name.trim();
+  const customerPhone = normalizePhone(form.customer_phone);
+
+  if (!customerName) {
+    setError("Please enter customer name.");
+    return;
+  }
+
+  if (customerPhone.length !== 10) {
+    setError("Please enter a valid 10-digit Indian mobile number.");
+    return;
+  }
+
+  if (
+    !Number.isFinite(amount) ||
+    !Number.isFinite(paid) ||
+    !Number.isFinite(providerCost) ||
+    !Number.isFinite(commission) ||
+    amount < 0 ||
+    paid < 0 ||
+    providerCost < 0 ||
+    commission < 0
+  ) {
+    setError("Please enter valid non-negative payment amounts.");
+    return;
+  }
+
+  if (paid > amount) {
+    setError("Customer paid amount cannot exceed booking amount.");
+    return;
+  }
+
+  if (!Number.isInteger(passengers) || passengers < 1) {
+    setError("Please enter a valid passenger count.");
+    return;
+  }
+
+  setSaving(true);
+
+  try {
+    // 1. Find an existing customer by normalized phone
+    const { data: existingCustomers, error: searchError } =
+      await supabase
+        .from("customers")
+        .select("id, name, phone")
+        .eq("phone", customerPhone)
+        .limit(2);
+
+    if (searchError) throw searchError;
+
+    if (existingCustomers && existingCustomers.length > 1) {
+      throw new Error(
+        "Multiple customers have this phone number. Resolve the duplicate customer records first."
+      );
     }
 
-    if (
-      !Number.isFinite(amount) ||
-      !Number.isFinite(paid) ||
-      !Number.isFinite(providerCost) ||
-      !Number.isFinite(commission) ||
-      amount < 0 ||
-      paid < 0 ||
-      providerCost < 0 ||
-      commission < 0
-    ) {
-      setError("Please enter valid non-negative payment amounts.");
-      return;
+    let customerId: string;
+
+    if (existingCustomers && existingCustomers.length === 1) {
+      const existingCustomer = existingCustomers[0];
+
+      // Avoid linking two different people just because they share a phone.
+      if (
+        existingCustomer.name.trim().toLowerCase() !==
+        customerName.toLowerCase()
+      ) {
+        throw new Error(
+          `This phone number already belongs to ${existingCustomer.name}. Please verify the customer before proceeding.`
+        );
+      }
+
+      customerId = existingCustomer.id;
+    } else {
+      // 2. Create a new customer
+      const { data: newCustomer, error: customerError } =
+        await supabase
+          .from("customers")
+          .insert({
+            name: customerName,
+            phone: customerPhone,
+          })
+          .select("id")
+          .single();
+
+      if (customerError) throw customerError;
+
+      customerId = newCustomer.id;
     }
 
-    if (paid > amount) {
-      setError("Customer paid amount cannot exceed booking amount.");
-      return;
-    }
-
-    if (!Number.isInteger(passengers) || passengers < 1) {
-      setError("Please enter a valid passenger count.");
-      return;
-    }
-
-    setSaving(true);
-
+    // 3. Create booking linked to customer
     const payload = {
-      customer_name: form.customer_name.trim(),
-      customer_phone: form.customer_phone.trim(),
+      customer_id: customerId,
+      customer_name: customerName,
+      customer_phone: customerPhone,
       booking_type: form.booking_type,
       origin: form.origin.trim(),
       destination: form.destination.trim(),
@@ -260,20 +335,35 @@ const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
       notes: form.notes.trim() || null,
     };
 
-    const { error } = await supabase.from("bookings").insert(payload);
+    const { error: bookingError } = await supabase
+      .from("bookings")
+      .insert(payload);
 
-    setSaving(false);
+    if (bookingError) throw bookingError;
 
-    if (error) {
-      setError(error.message);
-      return;
-    }
+    setSuccess(
+      existingCustomers && existingCustomers.length === 1
+        ? "Booking added and linked to existing customer."
+        : "New customer created and booking added successfully."
+    );
 
-    setSuccess("Booking added successfully.");
     setForm(initialForm);
     setShowForm(false);
+
     await loadBookings();
-  };
+  } catch (err: unknown) {
+    console.error("Booking creation error:", err);
+
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Something went wrong while creating the booking."
+    );
+  } finally {
+    setSaving(false);
+  }
+};
+
 
   const updateStatus = async (id: string, status: string) => {
     setError("");
