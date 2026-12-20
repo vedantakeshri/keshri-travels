@@ -56,6 +56,7 @@ export default function AdminSidebar() {
   const router = useRouter();
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [currentYear, setCurrentYear] = useState<number | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [business, setBusiness] = useState<BusinessSettings>(defaultSettings);
 
@@ -92,6 +93,10 @@ export default function AdminSidebar() {
     const handleSettingsUpdate = () => {
       loadBusinessSettings();
     };
+
+  
+  setCurrentYear(new Date().getFullYear());
+
 
     window.addEventListener(
       "business-settings-updated",
@@ -352,7 +357,7 @@ export default function AdminSidebar() {
         </div>
 
         <p className="mt-4 truncate text-center text-[9px] tracking-wider text-slate-600">
-          {business.business_name.toUpperCase()} © {new Date().getFullYear()}
+          {(business.business_name || "Keshri Travels").toUpperCase()} © {currentYear ?? ""}
         </p>
       </div>
     </div>
