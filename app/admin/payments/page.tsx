@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import AdminSidebar from "@/app/components/admin/AdminSidebar";
+import AdminHeader from "@/app/components/admin/AdminHeader";
 
 type Booking = {
   id: string;
@@ -398,40 +399,13 @@ export default function PaymentsPage() {
 
       <main className="min-h-screen lg:pl-64">
         {/* Header */}
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-4 backdrop-blur md:px-8">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-orange-500">
-              Keshri Travels / Finance
-            </p>
 
-            <h1 className="text-xl font-black text-slate-900 md:text-2xl">
-              Payment Management
-            </h1>
-          </div>
 
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/admin/dashboard"
-              className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold hover:bg-slate-50"
-            >
-              Dashboard
-            </Link>
-
-            <Link
-              href="/admin/bookings"
-              className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold hover:bg-slate-50"
-            >
-              Bookings
-            </Link>
-
-            <button
-              onClick={() => openPaymentForm()}
-              className="rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-orange-500/20 hover:bg-orange-600"
-            >
-              + Add transaction
-            </button>
-          </div>
-        </header>
+        <AdminHeader
+          title="Payments"
+          // onRefresh={loadEnquiries}
+          // refreshing={loading}
+        />
 
         <div className="space-y-6 p-4 md:p-8">
           {/* Alerts */}

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import AdminSidebar from "@/app/components/admin/AdminSidebar";
+import AdminHeader from "@/app/components/admin/AdminHeader";
 
 type Booking = {
   id: string;
@@ -498,36 +499,13 @@ const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
       <main className="min-h-screen lg:ml-64">
 
         {/* Topbar */}
-        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
-          <div className="mx-auto flex max-w-[1600px] items-center justify-between px-4 py-4 sm:px-7 lg:px-9">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
-                Keshri Travels / Workspace
-              </p>
-              <h1 className="mt-1 text-lg font-black tracking-tight text-[#101c35] sm:text-xl">
-                Booking Management
-              </h1>
-            </div>
 
-            <div className="flex items-center gap-2 sm:gap-3">
-              <button
-                onClick={loadBookings}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-600 shadow-sm transition hover:border-orange-300 hover:text-orange-600 sm:px-4"
-              >
-                ↻ <span className="hidden sm:inline">Refresh</span>
-              </button>
 
-              <div className="hidden h-9 w-px bg-slate-200 sm:block" />
-
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#101c35] text-xs font-black text-white">
-                KT
-              </div>
-              
-            </div>
-          </div>
-
-  
-        </header>
+        <AdminHeader
+          title=" Booking Management"
+          onRefresh={loadBookings}
+          refreshing={loading}
+        />
 
         <div className="mx-auto max-w-[1600px] space-y-7 px-4 py-6 sm:px-7 sm:py-8 lg:px-9">
 

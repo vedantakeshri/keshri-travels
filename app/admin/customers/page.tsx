@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import AdminSidebar from "@/app/components/admin/AdminSidebar";
+import AdminHeader from "@/app/components/admin/AdminHeader";
 
 type Customer = {
   id: string;
@@ -286,47 +287,13 @@ const stats = useMemo(() => {
       <section className="min-w-0 lg:ml-[270px]">
 
         {/* HEADER */}
-        <header className="sticky top-[68px] z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl lg:top-0">
-          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-8">
 
-            <div>
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
-                <span>Management</span>
-                <span>/</span>
-                <span className="text-orange-500">Customers</span>
-              </div>
 
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#101827]">
-                Customer Directory
-              </h1>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Manage customer relationships and contact information.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={loadCustomers}
-                disabled={refreshing}
-                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
-              >
-                <span className={refreshing ? "animate-spin" : ""}>
-                  ↻
-                </span>
-                Refresh
-              </button>
-
-              <button
-                onClick={openAddModal}
-                className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-orange-500/20 transition hover:-translate-y-0.5 hover:shadow-orange-500/30"
-              >
-                <span className="text-lg">+</span>
-                Add Customer
-              </button>
-            </div>
-          </div>
-        </header>
+           <AdminHeader
+                  title="  Customer Directory"
+                  onRefresh={loadCustomers}
+                  refreshing={loading}
+                />
 
         <div className="mx-auto max-w-[1500px] space-y-7 p-5 sm:p-8">
 

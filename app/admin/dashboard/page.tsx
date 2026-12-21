@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import AdminSidebar from "@/app/components/admin/AdminSidebar";
+import AdminHeader from "@/app/components/admin/AdminHeader";
 
 type Enquiry = {
   id: string;
@@ -695,7 +696,7 @@ export default function AdminDashboard() {
 
         <section className="min-w-0 flex-1 lg:ml-64">
           {/* TOP BAR */}
-          <header className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-4 backdrop-blur-md lg:top-0 sm:px-8">
+          {/* <header className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 py-4 backdrop-blur-md lg:top-0 sm:px-8">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                 Keshri Travels / Overview
@@ -714,11 +715,15 @@ export default function AdminDashboard() {
                 {refreshing ? "Loading..." : "↻ Refresh"}
               </button>
 
-              <div className="hidden h-10 w-10 items-center justify-center rounded-full bg-[#101c35] font-bold text-white sm:flex">
-                KT
-              </div>
+              
             </div>
-          </header>
+          </header> */}
+
+          <AdminHeader
+  title="Business Dashboard"
+  onRefresh={loadDashboard}
+  refreshing={refreshing}
+/>
 
           <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-8">
             {/* ERROR */}

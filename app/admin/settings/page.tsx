@@ -1049,6 +1049,7 @@ export default function SettingsPage() {
           </div>
         </div>
 
+
         <div className="mx-auto max-w-7xl p-5 sm:p-8">
           <div className="mb-7 overflow-hidden rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-orange-950 p-6 text-white sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-5">

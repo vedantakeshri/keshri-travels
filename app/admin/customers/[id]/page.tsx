@@ -1,9 +1,11 @@
+
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import AdminSidebar from "@/app/components/admin/AdminSidebar";
+import AdminHeader from "@/app/components/admin/AdminHeader";
 
 type Customer = {
   id: string;
@@ -58,6 +60,8 @@ type Transaction = {
   created_at: string;
 };
 
+/* -------------------- Helpers -------------------- */
+
 const money = (amount: number | null | undefined) =>
   `₹${Number(amount || 0).toLocaleString("en-IN", {
     maximumFractionDigits: 2,
@@ -102,6 +106,8 @@ const whatsappLink = (phone: string) => {
   return `https://wa.me/${finalNumber}`;
 };
 
+/* -------------------- Main Page -------------------- */
+
 function CustomerProfileContent() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
@@ -115,6 +121,8 @@ function CustomerProfileContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  /* -------------------- Load Data -------------------- */
+
   const loadCustomerData = useCallback(async () => {
     if (!customerId) return;
 
@@ -122,7 +130,6 @@ function CustomerProfileContent() {
     setError("");
 
     try {
-      // 1. Check admin authentication
       const {
         data: { user },
         error: authError,
@@ -133,7 +140,6 @@ function CustomerProfileContent() {
         return;
       }
 
-      // 2. Fetch customer
       const { data: customerData, error: customerError } = await supabase
         .from("customers")
         .select("*")
@@ -144,7 +150,6 @@ function CustomerProfileContent() {
 
       setCustomer(customerData as Customer);
 
-      // 3. Fetch customer's bookings
       const { data: bookingData, error: bookingError } = await supabase
         .from("bookings")
         .select("*")
@@ -154,9 +159,9 @@ function CustomerProfileContent() {
       if (bookingError) throw bookingError;
 
       const bookingList = (bookingData || []) as Booking[];
+
       setBookings(bookingList);
 
-      // 4. Fetch customer's enquiries
       const { data: enquiryData, error: enquiryError } = await supabase
         .from("enquiries")
         .select("*")
@@ -167,7 +172,6 @@ function CustomerProfileContent() {
 
       setEnquiries((enquiryData || []) as Enquiry[]);
 
-      // 5. Fetch transactions for these bookings
       if (bookingList.length > 0) {
         const bookingIds = bookingList.map((booking) => booking.id);
 
@@ -187,10 +191,11 @@ function CustomerProfileContent() {
     } catch (err: unknown) {
       console.error("Customer profile error:", err);
 
-      const message =
-        err instanceof Error ? err.message : "Unable to load customer details.";
-
-      setError(message);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load customer details."
+      );
     } finally {
       setLoading(false);
     }
@@ -200,7 +205,8 @@ function CustomerProfileContent() {
     loadCustomerData();
   }, [loadCustomerData]);
 
-  // Calculate transaction totals
+  /* -------------------- Financial Calculations -------------------- */
+
   const financials = useMemo(() => {
     const totalPayments = transactions
       .filter(
@@ -208,11 +214,17 @@ function CustomerProfileContent() {
           transaction.transaction_type === "payment" ||
           transaction.transaction_type === "opening_balance"
       )
-      .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
+      .reduce(
+        (sum, transaction) => sum + Number(transaction.amount || 0),
+        0
+      );
 
     const totalRefunds = transactions
       .filter((transaction) => transaction.transaction_type === "refund")
-      .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
+      .reduce(
+        (sum, transaction) => sum + Number(transaction.amount || 0),
+        0
+      );
 
     const totalCollected = Math.max(0, totalPayments - totalRefunds);
 
@@ -223,7 +235,6 @@ function CustomerProfileContent() {
 
     const outstanding = Math.max(0, totalBookingAmount - totalCollected);
 
-    // Fully refunded bookings must not contribute to earned commission.
     const totalCommission = bookings.reduce((sum, booking) => {
       const bookingTransactions = transactions.filter(
         (transaction) => transaction.booking_id === booking.id
@@ -235,18 +246,26 @@ function CustomerProfileContent() {
             transaction.transaction_type === "payment" ||
             transaction.transaction_type === "opening_balance"
         )
-        .reduce((total, transaction) => total + Number(transaction.amount || 0), 0);
+        .reduce(
+          (total, transaction) => total + Number(transaction.amount || 0),
+          0
+        );
 
       const refunds = bookingTransactions
         .filter((transaction) => transaction.transaction_type === "refund")
-        .reduce((total, transaction) => total + Number(transaction.amount || 0), 0);
+        .reduce(
+          (total, transaction) => total + Number(transaction.amount || 0),
+          0
+        );
 
       const isFullyRefunded =
         refunds > 0 &&
         refunds >= payments &&
-        booking.booking_status === "Cancelled";
+        booking.booking_status.toLowerCase() === "cancelled";
 
-      return sum + (isFullyRefunded ? 0 : Number(booking.commission_amount || 0));
+      return (
+        sum + (isFullyRefunded ? 0 : Number(booking.commission_amount || 0))
+      );
     }, 0);
 
     return {
@@ -259,39 +278,59 @@ function CustomerProfileContent() {
     };
   }, [bookings, transactions]);
 
+  const initials =
+    customer?.name
+      ?.trim()
+      .split(/\s+/)
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "CU";
+
+  /* -------------------- Loading -------------------- */
+
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa]">
-        <div className="text-center">
-          <div className="mx-auto mb-3 h-9 w-9 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600" />
-          <p className="text-sm font-medium text-slate-500">
-            Loading customer profile...
+      <div className="flex min-h-screen items-center justify-center bg-[#f4f6fc]">
+        <div className="rounded-3xl border border-slate-200 bg-white px-10 py-9 text-center shadow-xl shadow-slate-200/50">
+          <div className="mx-auto mb-4 h-11 w-11 animate-spin rounded-full border-[3px] border-indigo-100 border-t-indigo-600" />
+
+          <p className="text-sm font-bold text-slate-800">
+            Loading customer profile
+          </p>
+
+          <p className="mt-1 text-xs text-slate-400">
+            Preparing your customer information...
           </p>
         </div>
       </div>
     );
   }
 
+  /* -------------------- Error -------------------- */
+
   if (error || !customer) {
     return (
-      <div className="min-h-screen bg-[#f5f6fa]">
+      <div className="min-h-screen bg-[#f4f6fc]">
         <AdminSidebar />
 
-        <main className="min-h-screen p-5 pt-20 lg:ml-[270px] lg:p-8">
-          <div className="mx-auto max-w-3xl rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
-            <div className="mb-3 text-3xl">⚠️</div>
-            <h2 className="text-lg font-bold text-slate-800">
+        <main className="min-h-screen px-4 pb-10 pt-24 sm:px-7 lg:ml-[270px] lg:px-10">
+          <div className="mx-auto max-w-2xl rounded-3xl border border-rose-100 bg-white p-10 text-center shadow-xl shadow-slate-200/40">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-2xl">
+              ⚠️
+            </div>
+
+            <h2 className="mt-5 text-xl font-extrabold text-slate-900">
               Unable to load customer
             </h2>
-            <p className="mt-2 text-sm text-red-500">
-              {error || "Customer not found."}
-            </p>
+
+            <p className="mt-2 text-sm text-rose-600">{error || "Customer not found."}</p>
 
             <button
               onClick={() => router.push("/admin/customers")}
-              className="mt-6 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+              className="mt-7 rounded-xl bg-slate-900 px-6 py-3 text-sm font-bold text-white transition hover:bg-indigo-700"
             >
-              Back to Customers
+              ← Back to Customers
             </button>
           </div>
         </main>
@@ -299,339 +338,478 @@ function CustomerProfileContent() {
     );
   }
 
+  /* -------------------- Main UI -------------------- */
+
   return (
-    <div className="min-h-screen bg-[#f5f6fa]">
+    <div className="min-h-screen bg-[#f4f6fc] text-slate-800">
       <AdminSidebar />
 
-      <main className="min-h-screen p-4 pt-20 sm:p-6 lg:ml-[270px] lg:p-8">
-        <div className="mx-auto max-w-7xl space-y-6">
-          {/* Header */}
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div>
-              <button
-                onClick={() => router.push("/admin/customers")}
-                className="mb-3 flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-blue-600"
-              >
-                <span>←</span> Back to Customers
-              </button>
+      <main className="min-h-screen px-4 pb-10 pt-20 sm:px-6 lg:ml-[270px] lg:px-9 lg:pt-8">
+        <div className="mx-auto max-w-[1500px] space-y-7">
 
-              <h1 className="text-2xl font-bold text-slate-900">
-                Customer Profile
-              </h1>
-              <p className="mt-1 text-sm text-slate-500">
-                Customer information, bookings, enquiries and payments.
-              </p>
-            </div>
+          {/* Top Navigation */}
 
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <button
-              onClick={loadCustomerData}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+              onClick={() => router.push("/admin/customers")}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 shadow-sm transition hover:border-indigo-200 hover:text-indigo-700"
             >
-              ↻ Refresh
+              <span>←</span>
+              Back to Customers
             </button>
+
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              PRIVATE CUSTOMER RECORD
+            </div>
           </div>
 
-          {/* Customer information */}
-          <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-2xl font-bold text-blue-700">
-                {customer.name
-                  .split(" ")
-                  .map((part) => part[0])
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </div>
+          {/* Admin Header */}
 
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-col justify-between gap-3 sm:flex-row">
-                  <div>
-                    <h2 className="text-xl font-bold text-slate-900">
-                      {customer.name}
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                      Customer since {formatDate(customer.created_at)}
-                    </p>
-                  </div>
+          <AdminHeader
+            title="Customer Profile"
+            onRefresh={loadCustomerData}
+            refreshing={loading}
+          />
 
-                  <a
-                    href={whatsappLink(customer.phone)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-fit items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700"
-                  >
-                    <span>WhatsApp</span>
-                    <span>↗</span>
-                  </a>
+          {/* Customer Hero */}
+
+          <section className="relative overflow-hidden rounded-[30px] bg-gradient-to-br from-[#101936] via-[#1c2c59] to-[#414db0] p-6 text-white shadow-2xl shadow-indigo-950/15 sm:p-9">
+
+            <div className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full border-[45px] border-white/[0.04]" />
+
+            <div className="pointer-events-none absolute -bottom-40 right-40 h-80 w-80 rounded-full bg-indigo-400/20 blur-3xl" />
+
+            <div className="relative flex flex-col gap-7 xl:flex-row xl:items-center xl:justify-between">
+
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-[25px] border border-white/20 bg-white/10 text-2xl font-extrabold shadow-inner backdrop-blur">
+                  {initials}
                 </div>
 
-                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <Info label="Phone" value={customer.phone} />
-                  <Info label="Email" value={customer.email || "Not provided"} />
-                  <Info
-                    label="Address"
-                    value={customer.address || "Not provided"}
-                  />
-                </div>
+                <div>
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.15em] text-emerald-200">
+                      Customer Account
+                    </span>
 
-                {customer.notes && (
-                  <div className="mt-4 rounded-xl bg-slate-50 p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                      Customer Notes
-                    </p>
-                    <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">
-                      {customer.notes}
-                    </p>
+                    <span className="text-xs text-indigo-200">
+                      ID · {customer.id.slice(0, 8).toUpperCase()}
+                    </span>
                   </div>
-                )}
+
+                  <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                    {customer.name}
+                  </h1>
+
+                  <p className="mt-2 flex items-center gap-2 text-sm text-indigo-100">
+                    <span>📅</span>
+                    Customer since {formatDate(customer.created_at)}
+                  </p>
+                </div>
               </div>
+
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href={`tel:${customer.phone}`}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white backdrop-blur transition hover:bg-white/20"
+                >
+                  ☎ Call Customer
+                </a>
+
+                <a
+                  href={whatsappLink(customer.phone)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#20c879] px-5 py-3 text-sm font-extrabold text-[#063b27] shadow-lg shadow-emerald-950/20 transition hover:-translate-y-0.5 hover:bg-[#48df99]"
+                >
+                  WhatsApp ↗
+                </a>
+              </div>
+            </div>
+
+            {/* Customer Contact Information */}
+
+            <div className="relative mt-8 grid gap-5 border-t border-white/10 pt-7 sm:grid-cols-2 xl:grid-cols-3">
+
+              <ContactDetail
+                icon="☎"
+                label="Phone Number"
+                value={customer.phone}
+              />
+
+              <ContactDetail
+                icon="✉"
+                label="Email Address"
+                value={customer.email || "Not provided"}
+              />
+
+              <ContactDetail
+                icon="⌖"
+                label="Address"
+                value={customer.address || "Not provided"}
+              />
+
             </div>
           </section>
 
+          {/* Customer Notes */}
+
+          {customer.notes && (
+            <section className="rounded-2xl border border-amber-100 bg-gradient-to-r from-amber-50 to-white p-5 shadow-sm">
+              <div className="flex items-center gap-2">
+                <span className="text-lg">📝</span>
+
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.15em] text-amber-700">
+                  Customer Notes
+                </p>
+              </div>
+
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-amber-950">
+                {customer.notes}
+              </p>
+            </section>
+          )}
+
           {/* Statistics */}
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+          <section className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+
             <Stat
               title="Total Bookings"
               value={bookings.length.toString()}
-              icon="✈️"
+              detail="All linked reservations"
+              icon="✈"
               color="blue"
             />
+
             <Stat
               title="Total Enquiries"
               value={enquiries.length.toString()}
-              icon="📩"
+              detail="Customer service requests"
+              icon="✉"
               color="purple"
             />
+
             <Stat
               title="Amount Collected"
               value={money(financials.totalCollected)}
-              icon="💰"
+              detail="Net of recorded refunds"
+              icon="₹"
               color="green"
             />
+
             <Stat
               title="Outstanding"
               value={money(financials.outstanding)}
-              icon="⏳"
+              detail="Remaining booking balance"
+              icon="◷"
               color="orange"
             />
+
           </section>
 
-          {/* Financial overview */}
-          <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="text-lg font-bold text-slate-900">
-              Financial Overview
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Totals based on the payment transactions recorded for this customer.
-            </p>
+          {/* Financial Overview */}
 
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section className="overflow-hidden rounded-[26px] border border-slate-200/70 bg-white shadow-sm shadow-slate-200/40">
+
+            <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-6 py-5 sm:flex-row sm:items-center">
+
+              <div>
+                <h2 className="text-lg font-extrabold tracking-tight text-slate-900">
+                  Financial Overview
+                </h2>
+
+                <p className="mt-1 text-xs text-slate-400">
+                  Complete financial summary for this customer
+                </p>
+              </div>
+
+              <span className="w-fit rounded-full bg-indigo-50 px-4 py-2 text-[11px] font-extrabold text-indigo-700">
+                ₹ INR SUMMARY
+              </span>
+            </div>
+
+            <div className="grid gap-px bg-slate-100 sm:grid-cols-2 xl:grid-cols-4">
+
               <FinancialItem
                 label="Total Booking Amount"
                 value={money(financials.totalBookingAmount)}
               />
+
               <FinancialItem
                 label="Total Payments"
                 value={money(financials.totalPayments)}
               />
+
               <FinancialItem
                 label="Total Refunds"
                 value={money(financials.totalRefunds)}
+                negative
               />
+
               <FinancialItem
                 label="Commission Recorded"
                 value={money(financials.totalCommission)}
               />
+
             </div>
 
             {transactions.length === 0 && bookings.length > 0 && (
-              <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
-                No payment transactions are recorded for these bookings yet.
+              <div className="m-5 rounded-xl border border-amber-100 bg-amber-50 p-4 text-xs leading-5 text-amber-800">
+                ⚠ No payment transactions are recorded for these bookings yet.
                 The collected amount above may therefore not reflect payments
                 entered only in the booking record.
-              </p>
+              </div>
             )}
           </section>
 
-          {/* Bookings */}
-          <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+          {/* Booking History */}
+
+          <section className="overflow-hidden rounded-[26px] border border-slate-200/70 bg-white shadow-sm shadow-slate-200/40">
+
             <SectionHeader
               title="Booking History"
+              subtitle="Travel reservations linked to this customer"
               count={bookings.length}
+              icon="✈"
             />
 
             {bookings.length === 0 ? (
-              <Empty message="No bookings linked to this customer." />
+              <Empty message="No bookings linked to this customer yet." />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[850px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+
+                  <thead className="bg-slate-50/80 text-[10px] uppercase tracking-[0.14em] text-slate-400">
                     <tr>
-                      <th className="px-5 py-4 font-semibold">Booking</th>
-                      <th className="px-5 py-4 font-semibold">Route</th>
-                      <th className="px-5 py-4 font-semibold">Travel Date</th>
-                      <th className="px-5 py-4 font-semibold">Amount</th>
-                      <th className="px-5 py-4 font-semibold">Booking Status</th>
-                      <th className="px-5 py-4 font-semibold">Payment</th>
+                      <th className="px-6 py-4 font-extrabold">Booking</th>
+                      <th className="px-6 py-4 font-extrabold">Route</th>
+                      <th className="px-6 py-4 font-extrabold">Travel Date</th>
+                      <th className="px-6 py-4 font-extrabold">Amount</th>
+                      <th className="px-6 py-4 font-extrabold">Booking Status</th>
+                      <th className="px-6 py-4 font-extrabold">Payment</th>
                     </tr>
                   </thead>
 
                   <tbody className="divide-y divide-slate-100">
+
                     {bookings.map((booking) => (
-                      <tr key={booking.id} className="hover:bg-slate-50">
-                        <td className="px-5 py-4">
-                          <p className="font-semibold text-slate-800">
-                            {booking.booking_type}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400">
-                            {booking.booking_reference || booking.id.slice(0, 8)}
-                          </p>
+                      <tr
+                        key={booking.id}
+                        className="transition hover:bg-indigo-50/30"
+                      >
+                        <td className="px-6 py-5">
+                          <div className="flex items-center gap-3">
+
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-lg text-indigo-700">
+                              {booking.booking_type === "Flight" ? "✈" : "🚌"}
+                            </div>
+
+                            <div>
+                              <p className="font-bold text-slate-800">
+                                {booking.booking_type} Booking
+                              </p>
+
+                              <p className="mt-1 text-[11px] text-slate-400">
+                                Ref: {booking.booking_reference || booking.id.slice(0, 8)}
+                              </p>
+                            </div>
+
+                          </div>
                         </td>
 
-                        <td className="px-5 py-4">
-                          <p className="font-medium text-slate-700">
+                        <td className="px-6 py-5">
+                          <p className="font-bold text-slate-700">
                             {booking.origin}
                           </p>
-                          <p className="text-xs text-slate-400">
-                            to {booking.destination}
+
+                          <p className="mt-1 text-xs text-slate-400">
+                            → {booking.destination}
                           </p>
                         </td>
 
-                        <td className="px-5 py-4 text-slate-600">
+                        <td className="whitespace-nowrap px-6 py-5 text-slate-600">
                           {formatDate(booking.travel_date)}
                         </td>
 
-                        <td className="px-5 py-4 font-semibold text-slate-800">
+                        <td className="whitespace-nowrap px-6 py-5 font-extrabold text-slate-900">
                           {money(booking.booking_amount)}
                         </td>
 
-                        <td className="px-5 py-4">
+                        <td className="px-6 py-5">
                           <Status value={booking.booking_status} />
                         </td>
 
-                        <td className="px-5 py-4">
+                        <td className="px-6 py-5">
                           <Status value={booking.payment_status} />
                         </td>
                       </tr>
                     ))}
+
                   </tbody>
                 </table>
               </div>
             )}
           </section>
 
-          {/* Enquiries */}
-          <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+          {/* Enquiry History */}
+
+          <section className="overflow-hidden rounded-[26px] border border-slate-200/70 bg-white shadow-sm shadow-slate-200/40">
+
             <SectionHeader
               title="Enquiry History"
+              subtitle="Customer questions and service requests"
               count={enquiries.length}
+              icon="✉"
             />
 
             {enquiries.length === 0 ? (
-              <Empty message="No enquiries linked to this customer." />
+              <Empty message="No enquiries linked to this customer yet." />
             ) : (
               <div className="divide-y divide-slate-100">
+
                 {enquiries.map((enquiry) => (
                   <div
                     key={enquiry.id}
-                    className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-4 px-6 py-5 transition hover:bg-slate-50/70 sm:flex-row sm:items-center"
                   >
-                    <div>
-                      <p className="font-semibold text-slate-800">
-                        {enquiry.service}
-                      </p>
+                    <div className="flex gap-3">
 
-                      {enquiry.message && (
-                        <p className="mt-1 text-sm text-slate-500">
-                          {enquiry.message}
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-lg text-violet-700">
+                        ✉
+                      </div>
+
+                      <div className="min-w-0">
+
+                        <p className="font-extrabold text-slate-800">
+                          {enquiry.service}
                         </p>
-                      )}
 
-                      <p className="mt-2 text-xs text-slate-400">
-                        Created: {formatDateTime(enquiry.created_at)}
-                      </p>
+                        {enquiry.message && (
+                          <p className="mt-2 max-w-3xl whitespace-pre-wrap text-sm leading-6 text-slate-500">
+                            {enquiry.message}
+                          </p>
+                        )}
 
-                      {enquiry.follow_up_at && (
-                        <p className="mt-1 text-xs text-slate-400">
-                          Follow-up: {formatDateTime(enquiry.follow_up_at)}
-                        </p>
-                      )}
+                        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-slate-400">
+
+                          <span>
+                            📅 Created: {formatDateTime(enquiry.created_at)}
+                          </span>
+
+                          {enquiry.follow_up_at && (
+                            <span>
+                              ◷ Follow-up: {formatDateTime(enquiry.follow_up_at)}
+                            </span>
+                          )}
+
+                        </div>
+                      </div>
                     </div>
 
-                    <Status value={enquiry.status} />
+                    <div className="sm:shrink-0">
+                      <Status value={enquiry.status} />
+                    </div>
                   </div>
                 ))}
+
               </div>
             )}
           </section>
 
-          {/* Payment history */}
-          <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+          {/* Payment History */}
+
+          <section className="overflow-hidden rounded-[26px] border border-slate-200/70 bg-white shadow-sm shadow-slate-200/40">
+
             <SectionHeader
               title="Payment & Refund History"
+              subtitle="All recorded financial transactions"
               count={transactions.length}
+              icon="₹"
             />
 
             {transactions.length === 0 ? (
               <Empty message="No payment or refund transactions found." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <table className="w-full min-w-[750px] text-left text-sm">
+
+                  <thead className="bg-slate-50/80 text-[10px] uppercase tracking-[0.14em] text-slate-400">
                     <tr>
-                      <th className="px-5 py-4 font-semibold">Date</th>
-                      <th className="px-5 py-4 font-semibold">Type</th>
-                      <th className="px-5 py-4 font-semibold">Method</th>
-                      <th className="px-5 py-4 font-semibold">Reference</th>
-                      <th className="px-5 py-4 font-semibold">Amount</th>
-                      <th className="px-5 py-4 font-semibold">Notes</th>
+                      <th className="px-6 py-4 font-extrabold">Date</th>
+                      <th className="px-6 py-4 font-extrabold">Type</th>
+                      <th className="px-6 py-4 font-extrabold">Method</th>
+                      <th className="px-6 py-4 font-extrabold">Reference</th>
+                      <th className="px-6 py-4 font-extrabold">Amount</th>
+                      <th className="px-6 py-4 font-extrabold">Notes</th>
                     </tr>
                   </thead>
 
                   <tbody className="divide-y divide-slate-100">
-                    {transactions.map((transaction) => (
-                      <tr key={transaction.id} className="hover:bg-slate-50">
-                        <td className="px-5 py-4 text-slate-600">
-                          {formatDateTime(transaction.created_at)}
-                        </td>
 
-                        <td className="px-5 py-4">
-                          <Status value={transaction.transaction_type} />
-                        </td>
+                    {transactions.map((transaction) => {
+                      const isRefund =
+                        transaction.transaction_type === "refund";
 
-                        <td className="px-5 py-4 capitalize text-slate-600">
-                          {transaction.payment_method.replace("_", " ")}
-                        </td>
-
-                        <td className="px-5 py-4 text-slate-600">
-                          {transaction.reference_number || "—"}
-                        </td>
-
-                        <td
-                          className={`px-5 py-4 font-bold ${
-                            transaction.transaction_type === "refund"
-                              ? "text-red-600"
-                              : "text-green-600"
-                          }`}
+                      return (
+                        <tr
+                          key={transaction.id}
+                          className="transition hover:bg-slate-50/70"
                         >
-                          {transaction.transaction_type === "refund" ? "−" : "+"}
-                          {money(transaction.amount)}
-                        </td>
+                          <td className="whitespace-nowrap px-6 py-5 text-slate-500">
+                            {formatDateTime(transaction.created_at)}
+                          </td>
 
-                        <td className="max-w-[200px] truncate px-5 py-4 text-slate-500">
-                          {transaction.notes || "—"}
-                        </td>
-                      </tr>
-                    ))}
+                          <td className="px-6 py-5">
+                            <Status value={transaction.transaction_type} />
+                          </td>
+
+                          <td className="px-6 py-5 capitalize text-slate-600">
+                            {transaction.payment_method.replace(/_/g, " ")}
+                          </td>
+
+                          <td className="px-6 py-5 text-slate-500">
+                            {transaction.reference_number || "—"}
+                          </td>
+
+                          <td
+                            className={`whitespace-nowrap px-6 py-5 font-extrabold ${
+                              isRefund ? "text-rose-600" : "text-emerald-600"
+                            }`}
+                          >
+                            {isRefund ? "−" : "+"}
+                            {money(transaction.amount)}
+                          </td>
+
+                          <td className="max-w-[220px] truncate px-6 py-5 text-slate-500">
+                            {transaction.notes || "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+
                   </tbody>
                 </table>
               </div>
             )}
           </section>
 
-          <p className="pb-4 text-center text-xs text-slate-400">
-            Customer profile · Last updated {formatDate(customer.updated_at)}
-          </p>
+          {/* Footer */}
+
+          <div className="flex flex-col justify-between gap-3 border-t border-slate-200 pt-5 text-[11px] text-slate-400 sm:flex-row">
+
+            <span>
+              Customer Profile · Last updated {formatDate(customer.updated_at)}
+            </span>
+
+            <span className="font-semibold">
+              Keshri Travels · Admin Workspace
+            </span>
+
+          </div>
+
         </div>
       </main>
     </div>
@@ -640,137 +818,209 @@ function CustomerProfileContent() {
 
 /* -------------------- Reusable Components -------------------- */
 
-function Info({
+function ContactDetail({
+  icon,
   label,
   value,
 }: {
+  icon: string;
   label: string;
   value: string;
 }) {
   return (
-    <div>
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-        {label}
-      </p>
-      <p className="mt-1 break-words text-sm font-medium text-slate-700">
-        {value}
-      </p>
+    <div className="flex min-w-0 items-start gap-3">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-base text-indigo-100">
+        {icon}
+      </div>
+
+      <div className="min-w-0">
+        <p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-indigo-200/70">
+          {label}
+        </p>
+
+        <p className="mt-1 break-words text-sm font-semibold text-white">
+          {value}
+        </p>
+      </div>
     </div>
   );
 }
 
+/* -------------------- Stat Cards -------------------- */
+
 function Stat({
   title,
   value,
+  detail,
   icon,
   color,
 }: {
   title: string;
   value: string;
+  detail: string;
   icon: string;
   color: "blue" | "purple" | "green" | "orange";
 }) {
-  const colors = {
-    blue: "bg-blue-50 text-blue-700",
-    purple: "bg-purple-50 text-purple-700",
-    green: "bg-green-50 text-green-700",
-    orange: "bg-orange-50 text-orange-700",
+  const styles = {
+    blue: {
+      icon: "bg-indigo-50 text-indigo-700 ring-indigo-100",
+      accent: "bg-indigo-500",
+    },
+    purple: {
+      icon: "bg-violet-50 text-violet-700 ring-violet-100",
+      accent: "bg-violet-500",
+    },
+    green: {
+      icon: "bg-emerald-50 text-emerald-700 ring-emerald-100",
+      accent: "bg-emerald-500",
+    },
+    orange: {
+      icon: "bg-amber-50 text-amber-700 ring-amber-100",
+      accent: "bg-amber-500",
+    },
   };
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-slate-500">{title}</p>
-        <span
-          className={`flex h-10 w-10 items-center justify-center rounded-xl text-lg ${colors[color]}`}
-        >
+    <div className="group relative overflow-hidden rounded-[24px] border border-slate-200/70 bg-white p-5 shadow-sm shadow-slate-200/30 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-slate-200/60">
+
+      <div className={`absolute left-0 top-0 h-1 w-full ${styles[color].accent}`} />
+
+      <div className="flex items-center justify-between gap-3">
+
+        <p className="text-sm font-bold text-slate-500">{title}</p>
+
+        <div className={`flex h-11 w-11 items-center justify-center rounded-2xl text-xl ring-1 ${styles[color].icon}`}>
           {icon}
-        </span>
+        </div>
+
       </div>
 
-      <p className="mt-4 break-words text-2xl font-bold text-slate-900">
+      <p className="mt-5 break-words text-[25px] font-extrabold tracking-tight text-slate-900">
         {value}
+      </p>
+
+      <p className="mt-2 text-[11px] font-medium text-slate-400">
+        {detail}
       </p>
     </div>
   );
 }
+
+/* -------------------- Financial Cards -------------------- */
 
 function FinancialItem({
   label,
   value,
+  negative = false,
 }: {
   label: string;
   value: string;
+  negative?: boolean;
 }) {
   return (
-    <div className="rounded-xl bg-slate-50 p-4">
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="mt-2 break-words text-xl font-bold text-slate-900">
+    <div className="bg-white px-6 py-6 transition hover:bg-slate-50/70">
+
+      <p className="text-xs font-semibold text-slate-400">{label}</p>
+
+      <p className={`mt-3 break-words text-xl font-extrabold tracking-tight ${
+        negative ? "text-rose-600" : "text-slate-900"
+      }`}>
+        {negative ? "−" : ""}
         {value}
       </p>
+
     </div>
   );
 }
 
+/* -------------------- Section Header -------------------- */
+
 function SectionHeader({
   title,
+  subtitle,
   count,
+  icon,
 }: {
   title: string;
+  subtitle: string;
   count: number;
+  icon: string;
 }) {
   return (
-    <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-      <h2 className="font-bold text-slate-900">{title}</h2>
-      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-        {count}
+    <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-6 py-5 sm:flex-row sm:items-center">
+
+      <div className="flex items-center gap-3">
+
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-xl text-indigo-700">
+          {icon}
+        </div>
+
+        <div>
+          <h2 className="font-extrabold tracking-tight text-slate-900">
+            {title}
+          </h2>
+
+          <p className="mt-1 text-xs text-slate-400">
+            {subtitle}
+          </p>
+        </div>
+
+      </div>
+
+      <span className="inline-flex w-fit items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-extrabold text-slate-600">
+        {count} {count === 1 ? "Record" : "Records"}
       </span>
+
     </div>
   );
 }
+
+/* -------------------- Status Badges -------------------- */
 
 function Status({ value }: { value: string }) {
   const normalized = value.toLowerCase();
 
-  let color = "bg-slate-100 text-slate-600";
+  let style = "border-slate-200 bg-slate-50 text-slate-600";
 
   if (
-    normalized === "paid" ||
-    normalized === "completed" ||
-    normalized === "confirmed" ||
-    normalized === "booked" ||
-    normalized === "payment"
+    ["paid", "completed", "confirmed", "booked", "payment"].includes(normalized)
   ) {
-    color = "bg-green-50 text-green-700";
+    style = "border-emerald-100 bg-emerald-50 text-emerald-700";
   } else if (
-    normalized === "pending" ||
-    normalized === "partial" ||
-    normalized === "new" ||
-    normalized === "contacted" ||
-    normalized === "opening_balance"
+    ["pending", "partial", "new", "contacted", "opening_balance"].includes(normalized)
   ) {
-    color = "bg-amber-50 text-amber-700";
+    style = "border-amber-100 bg-amber-50 text-amber-700";
   } else if (
-    normalized === "cancelled" ||
-    normalized === "refunded" ||
-    normalized === "refund"
+    ["cancelled", "refunded", "refund", "failed"].includes(normalized)
   ) {
-    color = "bg-red-50 text-red-700";
+    style = "border-rose-100 bg-rose-50 text-rose-700";
   }
 
   return (
-    <span
-      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize ${color}`}
-    >
-      {value.replace("_", " ")}
+    <span className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1.5 text-[10px] font-extrabold capitalize tracking-wide ${style}`}>
+      {value.replace(/_/g, " ")}
     </span>
   );
 }
 
+/* -------------------- Empty State -------------------- */
+
 function Empty({ message }: { message: string }) {
   return (
-    <div className="px-5 py-10 text-center">
-      <p className="text-sm text-slate-400">{message}</p>
+    <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50 text-2xl ring-1 ring-slate-100">
+        📂
+      </div>
+
+      <p className="mt-4 text-sm font-bold text-slate-600">
+        {message}
+      </p>
+
+      <p className="mt-1 text-xs text-slate-400">
+        New records will appear here automatically.
+      </p>
+
     </div>
   );
 }
@@ -781,13 +1031,8 @@ export default function CustomerProfilePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa]">
-          <div className="text-center">
-            <div className="mx-auto mb-3 h-9 w-9 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600" />
-            <p className="text-sm font-semibold text-slate-500">
-              Loading customer profile...
-            </p>
-          </div>
+        <div className="flex min-h-screen items-center justify-center bg-[#f4f6fc]">
+          <div className="h-10 w-10 animate-spin rounded-full border-[3px] border-indigo-100 border-t-indigo-600" />
         </div>
       }
     >

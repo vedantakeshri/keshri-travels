@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminSidebar from "@/app/components/admin/AdminSidebar";
 import { supabase } from "../../lib/supabase";
+import AdminHeader from "@/app/components/admin/AdminHeader";
 
 type Booking = {
   id: string;
@@ -459,35 +460,13 @@ export default function ReportsPage() {
 
       <main className="min-h-screen lg:ml-[270px]">
         {/* Header */}
-        <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 px-5 py-5 backdrop-blur-2xl sm:px-8">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-orange-600">
-                  Keshri Travels · Business Intelligence
-                </p>
-              </div>
+ 
 
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-                Reports & Analytics
-              </h1>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Monitor revenue, bookings and business performance.
-              </p>
-            </div>
-
-            <button
-              onClick={loadReports}
-              disabled={loading || !datesInitialized}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-slate-900/10 transition hover:-translate-y-0.5 hover:bg-orange-600 disabled:opacity-50"
-            >
-              <span className="text-lg">↻</span>
-              {loading ? "Refreshing..." : "Refresh Reports"}
-            </button>
-          </div>
-        </header>
+                <AdminHeader
+                  title="Reports & Analytics"
+                  onRefresh={loadReports}
+                  refreshing={loading}
+                />
 
         <div className="space-y-7 p-5 sm:p-8">
           {/* Date filters */}
