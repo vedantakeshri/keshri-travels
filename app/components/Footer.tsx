@@ -1,7 +1,7 @@
 
 import { MapPin, Phone, MessageCircle } from "lucide-react";
 
-const PHONE = "919430557450";
+const PHONE = "919122126074";
 const WHATSAPP = `https://wa.me/${PHONE}`;
 
 export default function Footer() {

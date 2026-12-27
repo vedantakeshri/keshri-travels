@@ -6,21 +6,63 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
+// const navigation = [
+//   {
+//     title: "WORKSPACE",
+//     items: [
+//       { name: "Overview", href: "/admin/dashboard", icon: "◫" },
+//       { name: "Enquiries", href: "/admin/enquiries", icon: "▤" },
+//       { name: "Bookings", href: "/admin/bookings", icon: "✈" },
+//       { name: "Customers", href: "/admin/customers", icon: "♙" },
+//     ],
+//   },
+//   {
+//     title: "FINANCIAL",
+//     items: [
+//       { name: "Payments", href: "/admin/payments", icon: "₹" },
+//       { name: "Reports", href: "/admin/reports", icon: "▥" },
+//     ],
+//   },
+//   {
+//     title: "PREFERENCES",
+//     items: [
+//       { name: "Settings", href: "/admin/settings", icon: "⚙" },
+//     ],
+//   },
+// ];
+
+
+
+
 const navigation = [
   {
     title: "WORKSPACE",
     items: [
       { name: "Overview", href: "/admin/dashboard", icon: "◫" },
-      { name: "Enquiries", href: "/admin/enquiries", icon: "▤" },
+      { name: "Leads & Enquiries", href: "/admin/enquiries", icon: "◉" },
       { name: "Bookings", href: "/admin/bookings", icon: "✈" },
       { name: "Customers", href: "/admin/customers", icon: "♙" },
+    ],
+  },
+  {
+    title: "SALES & OPERATIONS",
+    items: [
+      { name: "Tour Packages", href: "/admin/packages", icon: "⌑" },
+      { name: "Quotations", href: "/admin/quotations", icon: "▤" },
+      { name: "Follow-ups", href: "/admin/follow-ups", icon: "◷" },
     ],
   },
   {
     title: "FINANCIAL",
     items: [
       { name: "Payments", href: "/admin/payments", icon: "₹" },
-      { name: "Reports", href: "/admin/reports", icon: "▥" },
+    ],
+  },
+  {
+    title: "GROWTH & INSIGHTS",
+    items: [
+      { name: "Marketing", href: "/admin/marketing", icon: "↗" },
+      { name: "Analytics", href: "/admin/analytics", icon: "▥" },
     ],
   },
   {
@@ -30,6 +72,7 @@ const navigation = [
     ],
   },
 ];
+
 
 type BusinessSettings = {
   business_name: string;

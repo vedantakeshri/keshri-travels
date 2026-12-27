@@ -6,7 +6,7 @@ import { useState } from "react";
 import { MessageCircle, Menu, X } from "lucide-react";
 import WhatsAppButton from "../components/WhatsAppButton";
 
-const PHONE = "919430557450";
+const PHONE = "919122126074";
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -14,8 +14,8 @@ export default function Navbar() {
   const links = [
     ["Home", "#home"],
     ["Destinations", "#destinations"],
-    ["Packages", "#packages"],
-    ["About", "#about"],
+    ["Packages", "packages"],
+    ["About", "about"],
     ["Contact", "#contact"],
   ];
 

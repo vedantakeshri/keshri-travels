@@ -17,7 +17,7 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import WhatsAppButton from "../components/WhatsAppButton";
 
-const PHONE = "919430557450";
+const PHONE = "919122126074";
 const WHATSAPP = `https://wa.me/${PHONE}`;
 
 const packages = [

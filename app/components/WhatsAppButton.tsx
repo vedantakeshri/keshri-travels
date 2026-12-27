@@ -1,7 +1,7 @@
 
 import type { ReactNode } from "react";
 
-const PHONE = "919430557450";
+const PHONE = "919122126074";
 const WHATSAPP = `https://wa.me/${PHONE}`;
 
 interface WhatsAppButtonProps {

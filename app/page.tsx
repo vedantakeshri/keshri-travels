@@ -44,7 +44,7 @@ import {
   Heart,
 } from "lucide-react";
 
-const PHONE = "919430557450";
+const PHONE = "919122126074";
 
 const WHATSAPP = `https://wa.me/${PHONE}`;
 
@@ -339,9 +339,9 @@ function Navbar() {
   const links = [
     ["Home", "#home"],
     ["Destinations", "#destinations"],
-    ["Packages", "#packages"],
-    ["About", "#about"],
-    ["Contact", "#contact"],
+    ["Packages", "packages"],
+    ["About", "about"],
+    ["Contact", "contact"],
   ];
 
   return (
@@ -462,7 +462,7 @@ function Hero() {
 
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
             <a
-              href="#packages"
+              href="/packages"
               className="inline-flex items-center justify-center gap-3 rounded-xl bg-teal-500 px-7 py-4 text-sm font-bold text-white transition hover:-translate-y-1 hover:bg-teal-400"
             >
               Explore Packages
