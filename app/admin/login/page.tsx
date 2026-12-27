@@ -657,7 +657,7 @@ export default function AdminLogin() {
 
             <div className="mt-8 border-t border-slate-100 pt-6 text-center">
               <p className="text-xs text-slate-400">
-                © {new Date().getFullYear()} Keshri Travels. All rights reserved.
+                © 2026 Keshri Travels. All rights reserved.
               </p>
               <p className="mt-2 text-[10px] font-medium tracking-wider text-slate-300">
                 EXPLORE WITHOUT LIMITS
