@@ -13,6 +13,9 @@ import {
   MessageCircle,
   Sparkles,
 } from "lucide-react";
+import Navbar from "../components/Navbar";
+import Footer from "../components/Footer";
+import WhatsAppButton from "../components/WhatsAppButton";
 
 const PHONE = "919430557450";
 const WHATSAPP = `https://wa.me/${PHONE}`;
@@ -154,6 +157,8 @@ export default function PackagesPage() {
   };
 
   return (
+    <>
+        <Navbar />
     <main className="min-h-screen bg-[#f7fafc] text-[#102b46]">
       {/* Hero */}
       <section className="relative overflow-hidden bg-[#102b46] px-5 py-24 text-white sm:px-8 lg:py-32">
@@ -372,5 +377,16 @@ export default function PackagesPage() {
         </div>
       </section>
     </main>
+    <Footer />
+
+    <WhatsAppButton
+            message="Hello Keshri Travels! I would like to enquire about your services."
+            className="whatsapp-float fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#20a66b] text-white shadow-xl shadow-emerald-900/20 transition hover:-translate-y-1 hover:bg-[#168a57]"
+          >
+            <MessageCircle size={26} />
+          </WhatsAppButton>
+    
+    </>
+
   );
 }
